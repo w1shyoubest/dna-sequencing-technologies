@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nanopore library prep</title>
-<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}</style></head><body>
+<title>Nanopore library prep: Ligation kit (SQK-LSK114) and Native Barcoding (SQK-NBD114.24)</title>
+<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}
+@media (min-width:561px){header,.stage,#fig,.controls,#lp,#readout{max-width:1120px!important}}
+@media (min-width:1280px){body{padding-right:calc(min(500px,37vw) + 34px)!important}}</style></head><body>
 <script src="core.js"></script>
 <script>
 /* Oxford Nanopore library prep by ligation, shown only as what happens to the DNA. Two kits side by side:
@@ -23,10 +25,13 @@
    4. LIGATE SEQUENCING ADAPTERS: the Y-shaped adapter (T overhang, or blunt onto the barcode) goes on both ends. One
       arm carries the MOTOR PROTEIN (a helicase, pre-loaded) that will unwind the strand and feed it through the pore;
       the other arm carries the tether that holds the molecule on the membrane near the pores.
-   5. CLEAN UP on beads, washed with Long Fragment Buffer (keeps everything) or Short Fragment Buffer (keeps < 3 kb too).
-   6. PRIME + LOAD: the flow cell is primed (flush buffer + flush tether), then library + sequencing buffer + library
-      beads are dripped onto the priming port. The tether docks the adapter on the membrane; the motor waits at the
-      pore. */
+   5. CLEAN UP on beads, washed with Long Fragment Buffer (enriches fragments of 3 kb and longer) or Short Fragment
+      Buffer (keeps all sizes). No ethanol here: it would damage the motor protein on the adapter.
+   6. QUANTIFY and make the final library: 12 uL in Elution Buffer. Priming and loading are on the flow cell page.
+   BENCH PANEL (beside the figure): the reaction tables, incubations and clean-ups for each step, for both kits.
+     SQK-LSK114: ONT "Ligation sequencing gDNA V14 (SQK-LSK114)" (NEBNext Companion Module v2, Salt-T4 DNA Ligase).
+     SQK-NBD114.24: ONT "Ligation sequencing gDNA - Native Barcoding Kit 24 V14", with the bench notes of the lab
+     that runs it (Blunt/TA Ligase Master Mix for the barcodes, Quick T4 DNA Ligase for the adapter). */
 const BX = 136, BY = 150, SZ = 8, KQ = Math.sqrt(1.5), RB = 1.05, DY = 2.2, DUP = 1.7, ZM = 17, XR = [32, 62, 92], YC = 75, CXQ = 122;
 const BCOL = ['#43c25c', '#4aa3ff', '#f4c430', '#e2483d'];
 const ADP = '#17a398', ADPL = '#9fe0d8', MOTOR = { l:'#f3a6bb', m:'#d8869c', d:'#4b2430' }, TETH = '#e0409a', BCA = '#9c6b30', BCB = '#6b7a3a', PHOS = '#ff9f43', TPLC = '#8a8f94', TPL2 = '#c3c7ca', GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3');
@@ -73,11 +78,11 @@ function drawMol(m, mm){
 }
 const STEPS = [null,
   { name:'Fragment or size select (optional)', note:'Optional: shear to 8-10 kb for yield (g-TUBE), or size-select for length (SRE, BluePippin). Skipped for ultra-long reads', r:['~10 kb pieces', '~10 kb pieces'] },
-  { name:'End-prep + nick repair', note:'FFPE repair mix + Ultra II end-prep: nicks and damage repaired, ends blunt, 5 phosphate, one A on each 3 end', r:['repaired, 3 A', 'repaired, 3 A'] },
-  { name:'Ligate native barcodes', note:'Route 2 only: a double-stranded barcode with a T overhang goes on both ends of every fragment, one barcode per sample; then the samples are pooled', r:['no barcode (one sample)', 'barcoded, pooled'] },
-  { name:'Ligate sequencing adapters', note:'The Y adapter goes on both ends: one arm carries the motor protein (helicase), the other the membrane tether', r:['adapters + motor on', 'adapters + motor on'] },
-  { name:'Clean up', note:'Beads, washed with Long Fragment Buffer (keeps all sizes) or Short Fragment Buffer (keeps < 3 kb too); elute', r:['clean library', 'clean library'] },
-  { name:'Prime + load', note:'Flow cell primed with flush buffer + tether; library + sequencing buffer + library beads dripped on. The tether docks the molecule at the membrane, the motor waits at a pore', r:['on the flow cell', 'on the flow cell'] } ];
+  { name:'End-prep + nick repair', note:'FFPE repair mix + Ultra II end-prep, 20 C 5 min then 65 C 5 min: nicks and damage repaired, ends blunt, 5 phosphate, one A on each 3 end. Then a bead clean-up with fresh 80% ethanol', r:['repaired, 3 A', 'repaired, 3 A'] },
+  { name:'Ligate native barcodes', note:'Route 2 only: a double-stranded barcode with a T overhang goes on both ends of every fragment, one barcode per sample, 20 min. EDTA stops the ligase, then the samples are pooled and cleaned up (0.4x beads, SFB washes)', r:['no barcode (one sample)', 'barcoded, pooled'] },
+  { name:'Ligate sequencing adapters', note:'The Y adapter goes on both ends: one arm carries the motor protein (helicase), the other the membrane tether. Ligation kit: 10 min; native barcoding: 20 min', r:['adapters + motor on', 'adapters + motor on'] },
+  { name:'Clean up (LFB or SFB)', note:'Beads, washed twice with Long Fragment Buffer (enriches 3 kb and longer) or Short Fragment Buffer (keeps all sizes). No ethanol. Elute in 15 uL Elution Buffer', r:['clean library', 'clean library'] },
+  { name:'Quantify + final library', note:'Qubit 1 uL, then make the final library: 12 uL in Elution Buffer (by length: under 1 kb 100 fmol, 1-10 kb 35-50 fmol, over 10 kb 300 ng). Keep on ice; it goes onto the flow cell next', r:['12 uL, ready to load', '12 uL, ready to load'] } ];
 let LP_LABELS = [];
 function patch(st, m){
   const u = st.anim ? st.u : 1, fI = st.anim ? c01((u - .25)/.5) : 1, L = LP_LABELS, n = st.step, lab = (at, text, on = false) => L.push({ at, text, on }), on = !!st.anim;
@@ -99,25 +104,57 @@ function patch(st, m){
   if (n === 2){ if (on) lab(tp(M0, 4), 'NICK REPAIRED', true); else { lab(bp(M0, -1), 'A OVERHANG', false); lab(tp(M0, 10), 'INSERT', false); } }
   if (n === 3){ lab(tp(M1, 25), 'NATIVE BARCODE A', on); lab(tp(base(2), 25), 'NATIVE BARCODE B', on); lab(tp(M0, 24), 'ROUTE 1: NO BARCODE', false); }
   if (n >= 4){ const kR = 24 + 3*(n >= 3 ? 1 : 0); lab(add(tp(M0, 26), [-2, 0, 1.5]), 'Y ADAPTER', on && n === 4); lab(add(tp(M0, 28), [-4.5, 0, 4.3]), 'MOTOR PROTEIN (HELICASE)', on && n === 4); lab(add(bp(M0, 28), [4.5, 0, .8]), 'TETHER ARM', n === 6); if (n >= 4 && n < 6) lab(tp(M1, kR + 1), 'ADAPTER ON TOP OF BARCODE', false); }
-  if (n === 6) lab(tp(M0, 10), 'LIBRARY + BEADS: ONTO THE PRIMED FLOW CELL', on);
+  if (n === 6) lab(tp(M0, 10), 'FINAL LIBRARY: 12 uL IN ELUTION BUFFER', on);
   return s + byDepth(items);
 }
 function qcCard(st){ const x0 = CXQ, x1 = CXQ + 1.2, y0 = 52, w = 46, z0 = 2, z1 = 27, show = st.step >= 5 && !(st.step === 5 && st.anim && st.u < .5);
   let s = box(x0, y0, z0, x1, y0 + w, z1, PAPER, toneI, 1.1);
   if (facing([1,0,0])){ const X = x1 + .06; s += shape(on(PX(X - .02), rectUV(y0 + .3, z1 - 4.6, y0 + w - .3, z1 - .3)), show ? 'var(--accent,#93d3b0)' : '#3d3935', .6) + tx(X, y0 + w/2, z1 - 3.3, 'LOADING SHEET', 2, show ? INK : '#f6f2e6', 800);
-    if (show) [['QUBIT: 450 ng IN 12 uL', INK, 1.5], ['LONG FRAGMENT BUFFER WASH', INK, 1.4], ['LOAD: 10-20 fmol (~300 ng)', INK, 1.4], ['+ SEQUENCING BUFFER + LIBRARY BEADS', '#857d6e', 1.25], ['FLOW CELL PRIMED: FLUSH BUFFER + TETHER', '#857d6e', 1.25], ['CHECK: > 1200 PORES ACTIVE', '#857d6e', 1.25]].forEach((l, i) => { s += tx(X, y0 + w/2, 19 - 3*i, l[0], l[2], l[1], 700); });
+    if (show) [['FINAL LIBRARY: 12 uL IN EB', INK, 1.5], ['UNDER 1 kb: 100 fmol', INK, 1.4], ['1-10 kb: 35-50 fmol', INK, 1.4], ['OVER 10 kb: 300 ng', INK, 1.4], ['LOW YIELD: LOAD ALL OF IT', '#857d6e', 1.25], ['FLOW CELL CHECK FIRST: MIN 800 PORES', '#857d6e', 1.25]].forEach((l, i) => { s += tx(X, y0 + w/2, 19 - 3*i, l[0], l[2], l[1], 700); });
     else s += tx(X, y0 + w/2, 14, 'NOT READY YET', 1.6, '#857d6e', 700); }
   return s; }
 function scene(st, m){ const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
-  LP_LABELS = []; let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([8, 14, 2], [112, 136, SZ]), 2, btop) + castShadow(cs([CXQ, 52, 2], [CXQ + 1.2, 98, 27]), 2, btop);
+  LP_LABELS = []; syncLP(st); let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([8, 14, 2], [112, 136, SZ]), 2, btop) + castShadow(cs([CXQ, 52, 2], [CXQ + 1.2, 98, 27]), 2, btop);
   s += byDepth([{ box: [[8, 14, 2], [118, 136, 50]], svg: patch(st, m) }, { box: [[CXQ, 52, 2], [CXQ + 1.3, 98, 27]], svg: qcCard(st) }]);
   if (facing([1,0,0])) LP_LABELS.push({ at: [CXQ + 1.3, 54, 25], text: 'LOADING SHEET', on: st.step === 6 && st.anim });
   return s + xrCallouts(LP_LABELS, [0, 92, 40, 600, 0, 36]); }
+/* ---------- the bench protocol beside the figure: what goes in the tube at each step, for each kit ---------- */
+const T2 = (cap, rows) => `<table class="lpt"><caption>${cap}</caption>${rows.map(r => `<tr${r[2] ? ' class="tot"' : ''}><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
+const UL = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+const PROTO = [
+  { t:'Input DNA', lsk: UL(['1 ug high molecular weight gDNA (over 10 kb); 100-200 fmol for 1-10 kb; 200 fmol under 1 kb', 'In 47 uL nuclease-free water', 'Six libraries per kit']),
+    nbd: UL(['400 ng gDNA per sample with more than 4 barcodes; 1000 ng per sample with 4 or fewer', 'Each sample in 11 uL (12 uL without the control DNA); concentrate dilute samples on beads first', 'Below the minimum the prep still works, with less library and fewer active pores', 'Six preparations per kit, up to 24 samples each']) },
+  { t:'Fragment or size-select (optional)', lsk: UL(['Not part of the kit. Shear (g-TUBE) to 8-10 kb for more reads, or size-select to remove short fragments', 'More than 100 ng is enough when fragmenting']), nbd: UL(['Same choice, per sample, before barcoding']) },
+  { t:'DNA repair and end-prep',
+    lsk: T2('Reaction, 0.2 mL PCR tube', [['DNA', '47 uL'], ['DNA Control Sample (optional)', '1 uL'], ['NEBNext FFPE DNA Repair Buffer v2', '7 uL'], ['NEBNext FFPE DNA Repair Mix', '2 uL'], ['Ultra II End-prep Enzyme Mix', '3 uL'], ['Total', '60 uL', 1]])
+      + UL(['20 C for 5 min, then 65 C for 5 min', 'Clean-up: 60 uL AMPure XP beads (1x), 5 min on a rotator mixer', 'Wash twice with 200 uL freshly made 80% ethanol; dry about 30 s, never to cracking', 'Elute in 61 uL nuclease-free water, 2 min at room temperature; Qubit 1 uL', 'Pause point: 4 C overnight']),
+    nbd: T2('Reaction per sample, 0.2 mL PCR tube', [['DNA', '11 uL'], ['Diluted DNA Control Sample (or 1 uL more DNA)', '1 uL'], ['NEBNext FFPE DNA Repair Buffer v2', '1.75 uL'], ['Ultra II End-prep Enzyme Mix', '0.75 uL'], ['NEBNext FFPE DNA Repair Mix', '0.5 uL'], ['Total', '15 uL', 1]])
+      + UL(['Make a master mix of buffer and enzymes (3 uL per sample, 10% extra). Do not vortex the enzymes', '20 C for 5 min, then 65 C for 5 min', 'Clean-up in a 1.5 mL LoBind tube: 15 uL AMPure XP beads (1x), 5 min on a rotator mixer, gently', 'Wash twice with 200 uL 80% ethanol made the same day', 'Elute in 10 uL nuclease-free water, 2 min; Qubit 1 uL', 'Leave the control DNA out for low-input samples: it takes reads', 'Pause point: 4 C overnight']) },
+  { t:'Native barcode ligation, pooling',
+    lsk: UL(['Not in this kit: one sample, no barcode. Go on to the adapter']),
+    nbd: T2('Reaction per sample, one barcode each', [['End-prepped DNA (equal mass per sample)', '7.5 uL'], ['Native Barcode (NB01-24)', '2.5 uL'], ['Blunt/TA Ligase Master Mix', '10 uL'], ['Total', '20 uL', 1], ['EDTA, after the incubation', '4 uL']])
+      + UL(['Write down which barcode goes with which sample first. A barcode well is used once', '20 min at room temperature', 'EDTA into every tube to stop the ligase, then pool everything in one 1.5 mL LoBind tube (24 uL per sample)', 'Clean-up: 0.4x AMPure XP beads (10 samples: 240 uL pool, 96 uL beads), 10 min on a rotator mixer', 'Wash twice with 700 uL Short Fragment Buffer, resuspending the beads each time. No ethanol', 'Elute in 35 uL nuclease-free water, 10 min at 37 C, flicking every 2 min; Qubit 1 uL', 'Pause point: 4 C overnight']) },
+  { t:'Adapter ligation',
+    lsk: T2('Reaction, 1.5 mL LoBind tube', [['End-prepped DNA', '60 uL'], ['Ligation Adapter (LA)', '5 uL'], ['Ligation Buffer (LNB)', '25 uL'], ['Salt-T4 DNA Ligase', '10 uL'], ['Total', '100 uL', 1]]) + UL(['Use the kit\'s Ligation Buffer, not the ligase\'s own: it is viscous, mix by pipetting', '10 min at room temperature']),
+    nbd: T2('Reaction, 1.5 mL LoBind tube', [['Pooled barcoded DNA', '30 uL'], ['Native Adapter (NA)', '5 uL'], ['NEBNext Quick Ligation Reaction Buffer (5x)', '10 uL'], ['Quick T4 DNA Ligase', '5 uL'], ['Total', '50 uL', 1]]) + UL(['Do the flow cell check before this step, so the flow cell is known to be good', 'Do not vortex the ligase', '20 min at room temperature']) },
+  { t:'Clean-up: Long or Short Fragment Buffer',
+    lsk: UL(['40 uL AMPure XP beads, 5 min on a rotator mixer', 'Wash twice with 250 uL Long Fragment Buffer (enriches 3 kb and longer) or Short Fragment Buffer (keeps all sizes)', 'No ethanol from here on', 'Elute in 15 uL Elution Buffer, 10 min at room temperature (37 C helps long DNA)']),
+    nbd: UL(['20 uL AMPure XP beads, 10 min on a rotator mixer', 'Wash twice with 125 uL Long Fragment Buffer (enough input, DNA mostly over 10 kb) or Short Fragment Buffer (low input, short or unknown length)', 'No ethanol from here on: keep the bottle off the bench', 'Elute in 15 uL Elution Buffer, 10 min at 37 C, flicking every 2 min']) },
+  { t:'Quantify, final library',
+    lsk: UL(['Qubit 1 uL', 'Final library: 12 uL in Elution Buffer. Under 1 kb: 100 fmol; 1-10 kb: 35-50 fmol; over 10 kb: 300 ng', 'Low yield: load all of it', 'On ice until loading. Next: the flow cell page']),
+    nbd: UL(['Qubit 1 uL', 'Final library: 12 uL in Elution Buffer, same amounts by fragment length', 'Low yield: load all of it', 'On ice or 4 C until loading; 4 C to reload later, -80 C beyond 3 months', 'Next: the flow cell page (same priming and loading for both kits)']) } ];
+let lpEl = null, lpLast = '';
+function syncLP(st){ if (!lpEl){ const stage = document.querySelector('.stage'); if (!stage) return; lpEl = document.createElement('div'); lpEl.id = 'lp'; lpEl.className = 'belowfold'; (document.getElementById('readout') || stage).insertAdjacentElement('afterend', lpEl); }
+  const n = st.step, p = PROTO[n], names = ['Input DNA', ...STEPS.slice(1).map(x => x.name)];
+  const h = `<div class="lphead"><b>At the bench: step ${n} of 6</b><span>${p.t}</span></div><ol class="lpsteps" start="0">${names.map((x, i) => `<li class="${i < n ? 'done' : i === n ? 'cur' : ''}">${x}</li>`).join('')}</ol>`
+    + `<div class="lpkit"><h4>Ligation Sequencing Kit V14 <em>SQK-LSK114</em><small>one sample per flow cell; from ONT's protocol</small></h4>${p.lsk}</div>`
+    + `<div class="lpkit nbd"><h4>Native Barcoding Kit 24 V14 <em>SQK-NBD114.24</em><small>up to 24 samples pooled; ONT's protocol with bench notes</small></h4>${p.nbd}</div>`;
+  if (h !== lpLast){ lpLast = h; lpEl.innerHTML = h; } }
 let ui;
 function doStep(st, n){ if (st.anim) return ui.flash('One moment'); if (st.step >= n) return ui.flash(STEPS[n].name + ' is already done'); if (st.step < n - 1 && !(n === 2 && st.step === 0)) return ui.flash('First: ' + STEPS[st.step + 1].name);
-  st.step = n; st.anim = true; st.u = 0; ui.flash(STEPS[n].note, 4000); ui.animate(dt => { st.u = Math.min(1, st.u + dt/3.4); if (st.u >= 1){ st.anim = false; return false; } return true; }); }
+  st.step = n; st.anim = true; st.u = 0; const wide = innerWidth >= 1280; ui.flash(wide ? STEPS[n].name : STEPS[n].note, wide ? 1800 : 6000); ui.animate(dt => { st.u = Math.min(1, st.u + dt/3.4); if (st.u >= 1){ st.anim = false; return false; } return true; }); }
 ui = mountFigure({
-  fig:'34', turn:'full', title:'Nanopore library prep (ligation, singleplex and native barcoding)', size:[BX, BY, 44], palette:'mint',
+  fig:'34', turn:'full', title:'Nanopore library prep: Ligation kit (SQK-LSK114) and Native Barcoding (SQK-NBD114.24)', size:[BX, BY, 44], palette:'mint',
   state:{ step:0, anim:false, u:0 }, scene,
   buttons:[ ...[1, 2, 3, 4, 5, 6].map(n => ({ label: STEPS[n].name, onClick: st => doStep(st, n) })),
     { label:'Reset', onClick: st => { if (st.anim) return ui.flash('One moment'); st.step = 0; st.u = 0; } },
@@ -128,6 +165,14 @@ ui = mountFigure({
 });
 xrMount(() => ui, () => '', { labelsOnly:true });
 </script>
-<style>.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
+<style>#lp{margin:18px 0 6px;font-family:ui-monospace,Menlo,monospace;font-size:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+#lp .lphead,#lp .lpsteps{grid-column:1/-1}.lphead{display:flex;flex-direction:column;gap:2px}.lphead b{font-size:14px}.lphead span{color:#6f6a63}
+.lpsteps{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:5px}.lpsteps li{border:1.2px solid #1b1918;border-radius:999px;padding:2px 9px;color:#6f6a63;background:#fbfaf3}.lpsteps li.done{color:#2f9e48}.lpsteps li.cur{background:#f4b829;color:#1b1918;font-weight:800}
+.lpkit{border:2px solid #1b1918;border-radius:12px;padding:10px 12px;background:#fbfaf3}.lpkit.nbd{background:#f3f8f1}.lpkit h4{margin:0 0 8px;font-size:12.5px}.lpkit h4 em{font-style:normal;background:#1b1918;color:#fbfaf3;border-radius:999px;padding:1px 7px;margin-left:4px;font-size:10.5px}.lpkit h4 small{display:block;font-weight:400;color:#6f6a63;margin-top:3px}
+.lpkit ul{margin:6px 0 0;padding-left:17px;line-height:1.5}.lpkit li{margin:2px 0}
+.lpt{border-collapse:collapse;width:100%}.lpt caption{text-align:left;font-weight:800;padding-bottom:3px}.lpt th,.lpt td{text-align:left;padding:4px 6px;border-bottom:1px solid #e0dccd;font-weight:400}.lpt td{white-space:nowrap;text-align:right}.lpt tr.tot th,.lpt tr.tot td{font-weight:800}
+@media (max-width:820px){#lp{grid-template-columns:1fr}}
+@media (min-width:1280px){#lp{position:fixed;right:16px;top:14px;width:min(500px,37vw);max-height:calc(100vh - 28px);overflow:auto;grid-template-columns:1fr;margin:0;z-index:5;gap:10px}}
+.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
 <script>document.querySelector('header h1').insertAdjacentHTML('afterend','<span class="draft">Draft: in progress, not yet checked</span>');</script>
 </body></html>
