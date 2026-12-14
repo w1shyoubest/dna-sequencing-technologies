@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nanopore flow cell wash (EXP-WSH004): nuclease flush, then store or reload</title>
+<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}
+@media (min-width:561px){header,.stage,#fig,.controls,#mk,#readout{max-width:1120px!important}}
+@media (min-width:1280px){body{padding-right:calc(min(470px,35vw) + 34px)!important}}</style></head><body>
+<script src="core.js"></script>
+<script>
+/* After a run: washing a MinION flow cell with the Flow Cell Wash Kit (EXP-WSH004), then storing it. The bench, the
+   MinION Mk1D and the flow cell are the ones on the flow cell page (flow-cell.html): this page is built from the same
+   drawing code (see tools/build.py, "include").
+   From ONT's protocol "Flow Cell Wash Kit (EXP-WSH004)":
+     kit: Wash Mix (WMX, contains DNase I), Wash Diluent (DIL, the buffer for the DNase I), Storage Buffer (S)
+     flow cell wash mix per flow cell = 2 uL WMX + 398 uL DIL = 400 uL; mix by pipetting, do not vortex, keep on ice,
+     do not keep it for more than a day
+   ORDER (the flow cell stays in the device for the whole wash):
+   0. Stop or pause the run in MinKNOW. Nothing is done to a flow cell that is sequencing.
+   1. Make the wash mix.
+   2. Priming port and SpotON port covers CLOSED, then take all the waste out through waste port 1 with a P1000 (set to
+      1000 uL). With a cover open, air would be pulled across the sensor array.
+   3. Open the priming port; P1000 set to 200 uL, dial to 220-230: 20-30 uL comes back and any bubble with it.
+   4. 200 uL wash mix slowly into the priming port (at least 5 seconds). Wait 5 minutes.
+   5. The second 200 uL the same way. Close the priming port. Wait 1 hour.
+   6. Empty the waste through waste port 1 again.
+   7. To store: draw back as before, 500 uL Storage Buffer (S) into the priming port, close it, empty the waste, store
+      at 2-8 C. Never store a flow cell with wash mix on the array. To run another library instead: prime (800 uL, wait
+      5 minutes, 200 uL) and load as on the flow cell page.
+   The light shield may stay on during the wash. After a wash or storage ONT recommends a flow cell check.
+   INFERRED (not from ONT): the colours, how far each volume travels in the channels, and the falling "library left on
+   the array" figure, which only pictures the DNase digesting what is left. */
+const STEPS = ['pause', 'mix', 'waste1', 'draw', 'wash1', 'wash2', 'waste2', 'store'];
+const NAMES = { pause:'Pause the run', mix:'Make the wash mix', waste1:'Empty the waste', draw:'Open port + draw back', wash1:'Wash mix: 200 uL', wash2:'200 uL more + 1 hour', waste2:'Empty the waste again', store:'Storage buffer + fridge' };
+const NOTES = { pause:'MinKNOW: pause or stop the run. A flow cell that is sequencing is never touched: that damages pores. Then open the lid. The flow cell stays in the MinION for the whole wash; the light shield can stay on',
+  mix:'On ice, in a fresh tube: 398 uL Wash Diluent (DIL, vortexed) + 2 uL Wash Mix (WMX, never vortexed) = 400 uL. Mix by pipetting. Use it the same day',
+  waste1:'Both covers closed first: priming port and SpotON. Then a P1000 set to 1000 uL into waste port 1 and slowly take out all the waste. With a cover open, air is pulled across the array and channels are lost',
+  draw:'Slide the priming port cover open. P1000 set to 200 uL, tip in the port, dial to 220-230: 20-30 uL comes back, and any bubble with it. Never more: the array must stay under buffer',
+  wash1:'200 uL of wash mix into the priming port, slowly: at least 5 seconds, no bubbles. The DNase I in it starts cutting up the library left on the array and in blocked pores. Wait 5 minutes',
+  wash2:'The second 200 uL the same way. Close the priming port and wait 1 hour',
+  waste2:'Covers closed, P1000 into waste port 1 again, all the waste out. The flow cell is now washed',
+  store:'To keep it: draw back, 500 uL Storage Buffer (S) into the priming port, close it, empty the waste once more, then into the fridge at 2-8 C. Never store a flow cell with wash mix on the array. To run another library instead, prime and load it now' };
+/*<include flow-cell.html shared:draw>*/
+const WASHC = '#a9dca0', DILC = '#cfe3ea', WMXC = '#e8a04a', USED = mix(STORE0, PMIX0, .55);
+const TB = { wmx: [176, 252], wash: [176, 236], dil: [176, 214], stor: [176, 196] }, TZ = 2.4;
+function tubes(st){ const items = [], m = st.tb;
+  const tube = (key, h, col, name, r = 2.25) => { const [x, y] = TB[key]; let t = h > .02 ? cyl(x, y, TZ, TZ + h, r, matOf(col), toneI, .3, 14) : ''; t += `<g opacity=".5">${cyl(x, y, 2, 14, r + .45, CLEAR, toneI, .8, 16)}</g>`;
+    items.push({ at: [x, y, 8], svg: t, box: [[x - 2.8, y - 2.8, 2], [x + 2.8, y + 2.8, 14.2]] }); return flat(x - 6.5, y, 2.05, name, 1.9, '#5f6b70'); };
+  const s = tube('wmx', 1.6*m.wmx, WMXC, 'WASH MIX (WMX)', 1.5) + tube('wash', 8*m.wash, mix(DILC, WASHC, m.mixed), 'FLOW CELL WASH MIX') + tube('dil', 9*m.dil, DILC, 'WASH DILUENT (DIL)') + tube('stor', 10*m.stor, STORE0, 'STORAGE BUFFER (S)');
+  items.push({ at: [168, 224, 2.05], svg: s, box: [[162, 190, 2], [172.5, 258, 2.1]] }); return items; }
+/*<include flow-cell.html shared:labels>*/
+let LB = [];
+function scene(st, m){
+  const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
+  PHI = 0; setPlace(st);
+  const D = DV, inBay = st.ins >= INBAY, fcPts = []; for (const u of [0, FW]) for (const v of [0, FL]) for (const w of [0, FH]) fcPts.push(T(u, v, w));
+  const lid = lidSVG(st), lidOver = st.lid < .6;
+  let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([D.x0, D.y0, 2], [D.x1, D.y1, D.z1]), 2, btop) + (inBay ? '' : castShadow(fcPts, 2, btop)) + (lidOver ? '' : castShadow(cs(lid.box[0], lid.box[1]), 2, btop));
+  { const x = (D.x0 + D.x1)/2, cord = [[x, D.y0 - 5, 9], [x, D.y0 - 8, 3], [x - 18, D.y0 - 9, 2.4], [x - 46, D.y0 - 2, 2.4], [8, D.y0 + 14, 2.4], [8, D.y0 + 22, 2.4]];
+    s += `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(2.6)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(1.6)} stroke-linecap="round" stroke-linejoin="round"/>` + flat(8, D.y0 + 62, 2.05, 'USB-C TO THE COMPUTER (MinKNOW)', 2.2, '#5f6b70'); }
+  // the ice the wash mix is kept on, and where the washed flow cell goes at the end
+  s += box(168, 227, 2, 186, 261, 5.2, matOf('#bfe0ee'), toneI, .8) + flat(183.5, 244, 5.25, 'ICE', 2.4, '#4f7f95');
+  s += shape(on(PZ(2.04), rrUV(106, 15, 160, 184, 4)), '#dfeaf0', .6) + flat(133, 100, 2.06, st.ins <= 0 ? '' : 'WASHED FLOW CELL: FRIDGE, 2-8 C', 3, '#7f98a3');
+  const pip = st.pip, pipIn = pip && pip.at && inBay, fcS = flowCellSVG(st, pipIn ? pip : null), items = [];
+  items.push({ at: [(D.x0 + D.x1)/2, (D.y0 + D.y1)/2, D.z1], svg: device(st, inBay ? fcS : '', '') + (lidOver ? lid.svg : ''), box: [[D.x0, D.y0, D.z0], [D.x1, D.y1, D.z1 + 1.2]] });
+  if (!inBay) items.push({ at: T(FW/2, FL/2, FH), svg: fcS, box: fcBox() });
+  if (!lidOver) items.push({ at: boxMid(lid.box), svg: lid.svg, box: lid.box });
+  if (pip && !pipIn) items.push({ at: [pip.x, pip.y, pip.z + 30], svg: pipSVG(pip), box: pipBox(pip) });
+  s += byDepth([...items, ...tubes(st)]);
+  if (st.wait > 0 && st.wait < 1){ const q = P(...T(16.3, 60, FH + 26)), k = INK_K, t = st.waitMin >= 60 ? 'WAIT 1 HOUR: ' + Math.round(st.wait*60) + ' min' : 'WAIT 5 MINUTES: ' + (st.wait*5).toFixed(0) + ' min', w = t.length*7*k*.62 + 14*k;
+    s += `<rect x="${f(q[0] - w/2)}" y="${f(q[1] - 8*k)}" width="${f(w)}" height="${f(16*k)}" rx="${f(8*k)}" fill="#1b1918"/><text x="${f(q[0])}" y="${f(q[1] + 2.6*k)}" font-size="${f(7*k)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" fill="#fbfaf3">${t}</text>`; }
+  const i = st.i, FCL = [];
+  FCL.push({ at: T(WPU[0][0], WPU[0][1], FH), text: 'WASTE PORT 1: THE WASTE COMES OUT HERE', on: i === 2 || i === 6 || i === 7 }, { at: T(16, 92, FH), text: 'WASTE CHANNEL', on: i === 2 || i === 6 },
+    { at: T(PIV[0] + 6, PIV[1], FH + 1.2), text: st.ppCover > .5 ? 'PRIMING PORT, OPEN' : 'PRIMING PORT COVER: CLOSED WHILE THE WASTE COMES OUT', on: i === 3 || i === 4 || i === 5 },
+    { at: T(17, 42, FH + 1), text: 'SpotON COVER: STAYS CLOSED FOR THE WHOLE WASH', on: i === 2 }, { at: T(26, 33, FH + 2.2), text: 'LIGHT SHIELD: MAY STAY ON', on: false },
+    { at: T(ARR.u0 + 1, 20, FH), text: 'SENSOR ARRAY: ALWAYS UNDER BUFFER, NEVER AIR', on: i === 3 });
+  if (inBay) FCL.push({ at: [D.x0 + 30, D.y0 - 6, D.z1 + 60], text: 'LID OPEN; THE FLOW CELL STAYS IN THE DEVICE', on: i === 0 });
+  LB = FCL; syncPanel(st);
+  return s + corners([], FCL);
+}
+/* beside the figure: what MinKNOW says, the bench steps, the recipe */
+function panelHTML(st){ const i = st.i, has = st.ins >= 1, state = !has ? 'No flow cell' : st.running ? 'Sequencing' : st.i >= 7 && !st.busy ? 'Idle: washed' : 'Paused', lib = Math.round(st.libOn*100), waste = Math.round(c01((st.serp - .03)/.72)*100);
+  const tb = rows => `<table class="mktab">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
+  const cur = st.busy ? Math.max(0, i - 1) : Math.min(i, STEPS.length - 1), endd = i >= STEPS.length && !st.busy;
+  const steps = STEPS.map((k, n) => `<li class="${n < i && !(st.busy && n === i - 1) ? 'done' : ''}${n === cur ? ' cur' : ''}"><b>${NAMES[k]}</b>${n === cur ? `<p>${NOTES[k]}</p>` : ''}</li>`).join('');
+  const rec = cur === 1 || cur === 4 || cur === 5 ? `<table class="mktab rec"><caption>Flow cell wash mix (per flow cell)</caption><tr><th>Wash Diluent (DIL)</th><td>398 uL</td></tr><tr><th>Wash Mix (WMX)</th><td>2 uL</td></tr><tr><th>Total</th><td>400 uL (200 + 200 used)</td></tr></table>`
+    : cur === 7 ? `<table class="mktab rec"><caption>To store</caption><tr><th>Storage Buffer (S)</th><td>500 uL, through the priming port</td></tr><tr><th>Then</th><td>close the port, empty the waste, 2-8 &deg;C</td></tr><tr><th>Before the next run</th><td>about 5 minutes at room temperature, then a flow cell check</td></tr></table>` : '';
+  return `<div class="mkwin"><div class="mkbarT"><i></i><i></i><i></i><span>MinKNOW</span><em>schematic</em></div><div class="mkbody"><nav><span class="on">Sequencing overview</span><div class="mkpos"><b>MinION Mk1D</b><span>${has ? 'FLO-MIN114<br>FBH12345' : 'No flow cell'}</span><span class="st ${st.running ? 'run' : ''}">${state}</span></div></nav>`
+    + `<section><h3>${st.running ? 'Sequencing <span class="ok">&#9679; running</span>' : has ? 'Run paused' : 'Position empty'}</h3>${tb([['Run', st.running ? 'my_experiment: pause or stop it before the wash' : has ? 'paused: nothing is being read' : 'flow cell taken out'], ['Library left on the array', lib + ' %'], ['Waste channel', waste + ' % full'], ['Next', endd ? 'a flow cell check when it is used again' : NAMES[STEPS[Math.min(i, STEPS.length - 1)]]]])}`
+    + `<p class="mknote">${st.running ? 'Wash when the output has dropped because pores are blocked, to put a different library on the same flow cell, or before storing a part-used flow cell.' : endd ? 'After a wash or storage, run a <b>Flow cell check</b> to count the pores that are left before loading the next library.' : 'The run can be resumed, or a new one started, once the flow cell has been primed and loaded again.'}</p></section></div></div>`
+    + `<div class="mkproto"><h3>At the bench <small>Flow Cell Wash Kit (EXP-WSH004); the flow cell stays in the MinION</small></h3><ol>${steps}</ol>${rec}</div>`
+    + `<div class="mkproto mkpore"><h3>What is in the kit</h3>${tb([['Wash Mix (WMX)', 'contains DNase I: it digests the library left on the array'], ['Wash Diluent (DIL)', 'the buffer the DNase I works in'], ['Storage Buffer (S)', 'what a flow cell is kept in until its next use']])}<ul><li>Keep both port covers closed while the waste comes out.</li><li>Never leave wash mix on the array for storage.</li><li>Instead of storing: prime again (800 uL, wait 5 minutes, 200 uL) and load the next library, as on the flow cell page.</li></ul></div>`;
+}
+let mkEl = null, mkLast = '';
+function syncPanel(st){ if (!mkEl){ const stage = document.querySelector('.stage'); if (!stage) return; mkEl = document.createElement('div'); mkEl.id = 'mk'; mkEl.className = 'belowfold'; (document.getElementById('readout') || stage).insertAdjacentElement('afterend', mkEl); }
+  const h = panelHTML(st); if (h !== mkLast){ mkLast = h; mkEl.innerHTML = h; } }
+
+/*<include flow-cell.html shared:act>*/
+const waitFor = (st, mins, secs, fn) => [secs, u => { st.wait = Math.min(.999, u); st.waitMin = mins; if (fn) fn(u); }];
+// all the waste out through waste port 1, covers closed
+const emptyWaste = (st, to = .03) => { const W1 = WPU[0], hov = portHover(W1), inn = portIn(W1); let from = st.serp; return [[.01, () => { from = st.serp; newPip(st, 'P1000', st.serpCol || USED, add(hov, [0, 0, 16]), 'P1000 SET TO 1000 uL'); }], [1.3, u => { setP(st, lerp(add(hov, [0, 0, 16]), hov, ease(u))); }],
+  [1.1, u => { st.pip.at = 'wp'; st.pip.tag = 'WASTE PORT 1, COVERS CLOSED'; setP(st, lerp(hov, inn, ease(u))); }], [4.2, u => { const a = ease(u); st.pip.tag = 'SLOWLY: ALL THE WASTE'; st.pip.plg = 1 - a; st.pip.liq = .9*a*c01(from/.5); st.serp = from + (to - from)*a; }],
+  [1.2, u => { setP(st, lerp(inn, add(hov, [0, 0, 12]), ease(u))); }], [.01, () => { st.pip = null; }]]; };
+const drawBack = st => { const hov = portHover(PPU), inn = portIn(PPU); return [[.01, () => { newPip(st, 'P1000', st.frontCol || PMIX0, add(hov, [0, 0, 16]), 'P1000 SET TO 200 uL'); }], [1.2, u => { setP(st, lerp(add(hov, [0, 0, 16]), hov, ease(u))); }], [1.1, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+  [3.2, u => { const a = ease(u); st.pip.tag = 'TURN THE DIAL: ' + Math.round(200 + 25*a) + ' uL'; st.pip.liq = .09*a; st.bubble = Math.min(st.bubble, 1 - a); }], [1.1, u => { st.pip.tag = '25 uL DRAWN BACK: STOP'; setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }], [.01, () => { st.pip = null; st.bubble = 0; }]]; };
+// a volume from a tube into the priming port, slowly
+const flush = (st, key, col, tag, liq, lvl, secs, during) => { const hov = portHover(PPU), inn = portIn(PPU); return [[.01, () => { newPip(st, 'P1000', col, tubeTop(key), tag); }], aspirate(st, key, [0, liq], lvl), carry(st, tubeTop(key), hov, 1.8, 16), [1.1, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+  [secs, u => { const a = ease(u); st.pip.tag = 'SLOWLY: AT LEAST 5 SECONDS'; st.pip.plg = a; st.pip.liq = liq*(1 - .96*a); during(a, u); }], [1.2, u => { st.shim = 0; setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }], [.01, () => { st.pip = null; }]]; };
+function doStep(st, k){ const i = STEPS.indexOf(k); if (st.busy) return ui.flash('One moment'); if (st.i > i) return ui.flash(NAMES[k] + ' is already done'); if (st.i < i) return ui.flash('First: ' + NAMES[STEPS[st.i]]);
+  const wide = innerWidth >= 1280; ui.flash(wide ? NAMES[k] : NOTES[k], wide ? 1800 : 9000); st.i = i + 1; const m = st.tb, endWait = () => { st.wait = 0; };
+  if (k === 'pause'){ st.running = false; return anim(st, 2.8, u => { st.lid = ease(u); }); }
+  if (k === 'mix'){ newPip(st, 'P1000', DILC, tubeTop('dil'), 'P1000: 398 uL WASH DILUENT');
+    return chainRun(st, [aspirate(st, 'dil', [0, .42], a => { m.dil = 1 - .5*a; }), carry(st, tubeTop('dil'), tubeTop('wash'), 1, 7), [1.6, u => { setP(st, lerp(tubeTop('wash'), tubeIn('wash'), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); st.pip.plg = a; st.pip.liq = .42*(1 - a); m.wash = a; }],
+      [.01, () => { newPip(st, 'P200', WMXC, tubeTop('wmx'), 'P10: 2 uL WASH MIX (WMX). DO NOT VORTEX IT'); }], aspirate(st, 'wmx', [0, .06], a => { m.wmx = 1 - .35*a; }, 1.8), carry(st, tubeTop('wmx'), tubeTop('wash'), 1, 7),
+      [1.4, u => { setP(st, lerp(tubeTop('wash'), tubeIn('wash'), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); st.pip.plg = a; st.pip.liq = .06*(1 - a); m.mixed = .3*a; }],
+      [3.2, u => { st.pip.tag = 'MIX BY PIPETTING, THEN BACK ON ICE'; st.pip.lcol = WASHC; const d = ease(c01(u/.12)) - ease(c01((u - .9)/.1)), w = .5 - .5*Math.cos(u*Math.PI*6); setP(st, lerp(tubeTop('wash'), tubeIn('wash'), d)); st.pip.liq = d > .9 ? .6*w : 0; st.pip.plg = 1 - w; m.mixed = .3 + .7*ease(u); }]], () => { st.pip = null; m.mixed = 1; }); }
+  if (k === 'waste1' || k === 'waste2') return chainRun(st, emptyWaste(st));
+  if (k === 'draw') return chainRun(st, [[1.5, u => { st.ppCover = ease(u); }], ...drawBack(st)]);
+  if (k === 'wash1'){ st.baseCol = st.frontCol; st.frontCol = WASHC; st.front = 0; st.serpCol = mix(USED, WASHC, .3);
+    return chainRun(st, [...flush(st, 'wash', WASHC, 'P1000: 200 uL WASH MIX', .3, a => { m.wash = 1 - .5*a; }, 6, a => { st.front = a; st.serp = .03 + .2*a; st.libOn = 1 - .35*a; }), waitFor(st, 5, 3.2, u => { st.libOn = .65 - .35*ease(u); })], endWait); }
+  if (k === 'wash2') return chainRun(st, [...flush(st, 'wash', WASHC, 'P1000: THE SECOND 200 uL', .3, a => { m.wash = .5 - .5*a; }, 6, (a, u) => { st.shim = u; st.serp = .23 + .2*a; st.libOn = .3 - .1*a; }), [1.4, u => { st.ppCover = 1 - ease(u); }], waitFor(st, 60, 5, u => { st.libOn = .2*(1 - ease(u)); })], () => { endWait(); st.libOn = 0; });
+  if (k === 'store'){ return chainRun(st, [[1.4, u => { st.ppCover = ease(u); }], ...drawBack(st), [.01, () => { st.baseCol = WASHC; st.frontCol = STORE0; st.front = 0; st.serpCol = mix(WASHC, STORE0, .5); }],
+      ...flush(st, 'stor', STORE0, 'P1000: 500 uL STORAGE BUFFER (S)', .55, a => { m.stor = 1 - .5*a; }, 6.5, a => { st.front = a; st.serp = .03 + .4*a; }), [1.3, u => { st.ppCover = 1 - ease(u); }], ...emptyWaste(st),
+      [5, u => { st.ins = 1 - u; }]], () => { st.ins = 0; ui.flash('Washed and in storage buffer: into the fridge at 2-8 C. Before the next run: about 5 minutes at room temperature, then a flow cell check', 7000); }); }
+}
+const START = () => ({ i:0, ins:1, press:0, pip:null, ppCover:0, spCover:0, bubble:1, front:1, baseCol:STORE0, frontCol:PMIX0, serp:.75, serpCol:USED, libOn:1, dome:0, domeCol:PMIX0, pulse:0, shim:0, shield:1, lid:0, running:true, adv:12, checkU:0, phi:0, wait:0, waitMin:5, tb:{ wmx:1, wash:0, dil:1, stor:1, mixed:0 } });
+ui = mountFigure({
+  fig:'36', turn:'full', title:'Nanopore flow cell wash (EXP-WSH004): nuclease flush, then store or reload', size:[BX, BY, 205], palette:'mint',
+  state:{ busy:false, ...START() },
+  scene,
+  buttons:[ ...STEPS.map(k => ({ label: NAMES[k], onClick: st => doStep(st, k) })),
+    { label:'Or: load a new library', onClick: st => { if (st.i < 7) return ui.flash('Wash first: the nuclease has to clear the old library'); ui.flash('Instead of storing: prime again (800 uL, wait 5 minutes so the nuclease is flushed out, then 200 uL) and load the next library. A flow cell check first tells you how many pores are left', 9000); } },
+    { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, START()); } },
+    { label:'Back: flow cell', onClick: () => { location.href = 'flow-cell.html'; } }, { label:'Nanopore prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
+  stats: st => [ { label:'Step', value: `${st.i}/${STEPS.length}` }, { label:'Library left', small:true, value: Math.round(st.libOn*100) + '%' }, { label:'Waste', small:true, value: Math.round(c01((st.serp - .03)/.72)*100) + '%' } ],
+  params:(st, q) => { if (q.has('i')){ const i = st.i = +q.get('i'), m = st.tb; if (i > 0){ st.running = false; st.lid = 1; } if (i > 1){ m.wash = 1; m.dil = .5; m.mixed = 1; m.wmx = .65; } if (i > 2) st.serp = .03; if (i > 3){ st.ppCover = 1; st.bubble = 0; }
+      if (i > 4){ st.baseCol = PMIX0; st.frontCol = WASHC; st.serpCol = mix(USED, WASHC, .3); st.serp = .23; st.libOn = .3; m.wash = .5; } if (i > 5){ st.serp = .43; st.libOn = 0; st.ppCover = 0; m.wash = 0; } if (i > 6) st.serp = .03;
+      if (i > 7){ st.baseCol = WASHC; st.frontCol = STORE0; st.ins = 0; m.stor = .5; } if (q.has('u') && i === 7) st.ins = +q.get('u'); } },
+});
+xrMount(() => ui, () => '', { labelsOnly:true });
+</script>
+<style>/*<include flow-cell.html shared:css>*/</style>
+<script>document.querySelector('header h1').insertAdjacentHTML('afterend','<span class="draft">Draft: in progress, not yet checked</span>');</script>
+</body></html>

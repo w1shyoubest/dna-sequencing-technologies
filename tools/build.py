@@ -6,15 +6,30 @@
 
 Each src/<path>.html becomes <path>.html with src/core.js inlined and the shared
 page shell (src/shell-head.html, src/shell-tail.html: mobile layout and keypad) added.
+A page can take marked parts of a neighbouring page with /*<include other.html shared:name>*/.
 """
-import pathlib, sys
+import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / 'src'
 TAG = '<script src="core.js"></script>'
 
+INC = re.compile(r'/\*<include ([\w.-]+) (shared:\w+)>\*/')
+
+def include(page, s):
+    """/*<include other.html shared:name>*/ is replaced by the text between /*<shared:name ...>*/ and /*</shared:name>*/
+    in other.html (same folder), so two pages can be built from one copy of the drawing code."""
+    def sub(m):
+        src = (page.parent / m.group(1)).read_text(encoding='utf-8')
+        a = re.search(r'/\*<' + m.group(2) + r'[^>]*>.*?\*/', src, re.S)
+        b = src.find('/*</' + m.group(2) + '>*/')
+        if not a or b < 0:
+            raise SystemExit(f'{page}: no {m.group(2)} in {m.group(1)}')
+        return src[a.end():b]
+    return INC.sub(sub, s)
+
 def build(page, core, head, tail):
-    s = page.read_text(encoding='utf-8')
+    s = include(page, page.read_text(encoding='utf-8'))
     if TAG not in s or '</head><body>' not in s or '</body></html>' not in s:
         raise SystemExit(f'{page}: not a figure page (missing core.js tag or page skeleton)')
     # the wobble and colour controls are hidden by each page's own CSS, so the hidden attribute is dropped
