@@ -32,7 +32,7 @@ const STEPS = ['pause', 'mix', 'waste1', 'draw', 'wash1', 'wash2', 'waste2', 'st
 const NAMES = { pause:'Pause the run', mix:'Make the wash mix', waste1:'Empty the waste', draw:'Open port + draw back', wash1:'Wash mix: 200 uL', wash2:'200 uL more + 1 hour', waste2:'Empty the waste again', store:'Storage buffer + fridge' };
 const NOTES = { pause:'MinKNOW: pause or stop the run. A flow cell that is sequencing is never touched: that damages pores. Then open the lid. The flow cell stays in the MinION for the whole wash; the light shield can stay on',
   mix:'On ice, in a fresh tube: 398 uL Wash Diluent (DIL, vortexed) + 2 uL Wash Mix (WMX, never vortexed) = 400 uL. Mix by pipetting. Use it the same day',
-  waste1:'Both covers closed first: priming port and SpotON. Then a P1000 set to 1000 uL into waste port 1 (its own hole at the edge, beside the priming port cover; not the priming port) and slowly take out all the waste. With a cover open, air is pulled across the array and channels are lost',
+  waste1:'Both covers closed first: priming port and SpotON. Then a P1000 set to 1000 uL into waste port 1 (its own hole at the edge, in line with the priming port; not the priming port) and slowly take out all the waste. With a cover open, air is pulled across the array and channels are lost',
   draw:'Slide the priming port cover open. P1000 set to 200 uL, tip in the port, dial to 220-230: 20-30 uL comes back, and any bubble with it. Never more: the array must stay under buffer',
   wash1:'200 uL of wash mix into the priming port, slowly: at least 5 seconds, no bubbles. The DNase I in it starts cutting up the library left on the array and in blocked pores. Wait 5 minutes',
   wash2:'The second 200 uL the same way. Close the priming port and wait 1 hour',
