@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nanopore flow cell: priming, loading, reading</title>
-<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
+<title>Nanopore flow cell: into the MinION, check, prime, load, read</title>
+<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}
+@media (min-width:561px){header,.stage,#fig,.controls,#mk,#readout{max-width:1120px!important}}
+@media (min-width:1280px){body{padding-right:calc(min(470px,35vw) + 34px)!important}}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
 <script>
 /* ============================================================
    Colorfigures core: projection, shapes, shading, ink, labels, page shell.
@@ -647,11 +649,26 @@ function mountKeypad(spec){
 
 </script>
 <script>
-/* Oxford Nanopore MinION flow cell (R10.4.1, FLO-MIN114) on the bench, 1 unit = 1 mm; next to it one sensor well cut
-   open at nanometre scale; data cards in front. The loading steps follow ONT's protocol "Ligation sequencing gDNA V14
-   (SQK-LSK114)", section "Priming and loading the MinION and GridION Flow Cell", with its volumes:
+/* Oxford Nanopore MinION flow cell (R10.4.1, FLO-MIN114), drawn from photographs of a real flow cell (top, underside,
+   SpotON cover open, seated in a MinION Mk1D) and measured off them: about 110 x 32.6 mm, drawn 1.5x. Next to it one
+   sensor well cut open at nanometre scale. The flow cell starts on the bench beside a MinION Mk1D (silver body,
+   bay with thermal plate and contact pins, steel clip, black lid hinged at the USB-C end) and is put into it first.
+   Under the figure: a schematic of the MinKNOW screens (not a screenshot) and the bench protocol.
+   TOP, from the clip end: data matrix code and pore-version sticker, the sensor array (gold, in a metal frame) under the
+   clear lid, the SpotON sample port at the array's inner end under its hinged cover (bung on the underside), a small
+   window over the inlet channel, the priming port under a cover that pivots on a screw (wheel logo), and the serpentine
+   waste channel filling the far end. UNDERSIDE: circuit board with the connector pins, the dark grey heat pad over the
+   metal plate beneath the array, and a ribbed finger grip under the waste channel.
+   From ONT ("Flow cells and nanopores"): sensor array + ASIC; a nanopore in a polymer membrane over each sensor well; an
+   electrode beneath; four wells per measurement channel, scanned so the best pore in each group is used.
+   INFERRED (not stated by ONT, not visible in the photographs): the exact route of the channels under the lid (port ->
+   array -> return channel -> waste), the priming port's position under its cover, and the waste port positions.
+   The loading steps follow ONT's protocol "Ligation sequencing gDNA V14 (SQK-LSK114)", section "Priming and loading the
+   MinION and GridION Flow Cell", with its volumes:
      priming mix per flow cell = 1170 uL Flow Cell Flush (FCF) + 5 uL BSA (50 mg/mL) + 30 uL Flow Cell Tether (FCT)
      library mix = 37.5 uL Sequencing Buffer (SB) + 25.5 uL Library Beads (LIB) + 12 uL library = 75 uL
+   ORDER (everything happens with the flow cell sitting in the MinION):
+   0. Flow cell to room temperature, then into the device: slide it under the clip, press down on the priming port cover.
    1. Flow cell check in MinKNOW: warranty minimum 800 pores (MinION/GridION), 5000 (PromethION).
    2. Slide the priming port cover clockwise to open it.
    3. P1000 set to 200 uL, tip in the priming port, dial to 220-230: draws back 20-30 uL to remove the air bubble.
@@ -666,18 +683,16 @@ function mountKeypad(spec){
    ~180 mV across the membrane drives an ionic current through the pore. The tether holds the library at the membrane;
    the motor protein (helicase) on the adapter engages the pore, unwinds the duplex and ratchets ONE strand through, a
    few hundred bases per second. The bases in the pore's narrowest part change the current; the trace is sampled at
-   about 5 kHz and basecalled (Dorado) in real time. Both strands can be read in turn if the second adapter follows. */
-const BX = 200, BY = 150, SZ = 8, KQ = Math.sqrt(1.5);
-const FC = { x0: 8, y0: 18, w: 32, l: 117, h: 10 };                 // flow cell: 117 x 32 x 10 mm
-const ZTOP = 2 + FC.h, ARR = { x0: FC.x0 + 8, y0: FC.y0 + 40, w: 16, l: 36 };  // sensor array window
-const PP = [FC.x0 + 16, FC.y0 + 104], SP = [ARR.x0 + 8, ARR.y0 + 30], WP = [[FC.x0 + 8, FC.y0 + 110], [FC.x0 + 24, FC.y0 + 110]];   // priming port, SpotON port, waste ports
+   about 5 kHz and basecalled (Dorado) in real time. */
+const BX = 188, BY = 312, SZ = 8, KQ = Math.sqrt(1.5);
 const BASES = 'ACGT', BCOL = ['#43c25c', '#4aa3ff', '#f4c430', '#e2483d'];
-const SHELL = matOf('#d9dde0'), DARK2 = matOf('#3d3935'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), MEM = matOf('#e9d8a6'), PORE = { l:'#9fd0c6', m:'#5fa89b', d:'#2d5d55' }, MOTOR = { l:'#f3a6bb', m:'#d8869c', d:'#4b2430' };
+const BLK = { l:'#3d3936', m:'#2c2927', d:'#1b1918' }, TAB = { l:'#2a2725', m:'#1f1c1b', d:'#121110' }, STEEL = { l:'#d7dbdc', m:'#aeb4b6', d:'#7d8587' };
+const DARK2 = matOf('#3d3935'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), MEM = matOf('#e9d8a6'), PORE = { l:'#9fd0c6', m:'#5fa89b', d:'#2d5d55' }, MOTOR = { l:'#f3a6bb', m:'#d8869c', d:'#4b2430' };
 const ADP = '#17a398', TETH = '#e0409a', PRIM = '#55504a', TPLC = '#8a8f94', TPL2 = '#c3c7ca';
+const STORE = '#d9cf9f', PMIX = '#7db8f0', LIBC = '#f08fb4';
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v)*t), c01 = v => Math.max(0, Math.min(1, v)), add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mu = w => `style="stroke-width:${w.toFixed(2)}"`;
 const bead = (p, r, col, w = .5, sc = INK) => { const q = P(...p); return `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="${f(r*KQ)}" fill="${col}" stroke="${sc}" stroke-width="${w}"/>`; };
-const note = (p, str, col = INK, size = 3) => { const q = P(...p); return `<text x="${f(q[0])}" y="${f(q[1])}" font-size="${size}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" fill="${col}" stroke="#f2efe7" style="stroke-width:.9;paint-order:stroke">${str}</text>`; };
 const flat = (x, y, z, str, size, col = INK) => `<text transform="${txM(P(x, y, z), Dv(0,-1,0), Dv(1,0,0))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em">${str}</text>`;
 const seg = (pts, col, w, op = 1) => `<path d="${pd(pts, false)}" fill="none" stroke="${col}" ${mu(w)} stroke-linecap="round" stroke-linejoin="round" opacity="${f(op)}"/>`;
 function chain(pts, cols, rib = PRIM, r = 1.1){ if (!pts.length) return ''; const d = pd(pts, false);
@@ -686,60 +701,212 @@ function clampAt(c, m, R){ const pts = []; for (let i = 0; i <= 24; i++){ const 
   const d = 'M' + pts.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), st = (col, w) => `<path d="${d}" fill="none" stroke="${col}" style="stroke-width:${(w*R*KQ).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   return `<g opacity=".85">${st(INK, .56)}${st(m.m, .5)}${st(m.l, .2)}</g>`; }
 
-/* ---------- the flow cell ---------- */
-const STEPS = ['check', 'open', 'draw', 'prime1', 'libmix', 'prime2', 'load', 'close', 'run'];
-const NAMES = { check:'Flow cell check', open:'Open priming port', draw:'Draw back 20-30 uL', prime1:'Prime 800 uL', libmix:'Mix library (75 uL)', prime2:'Open SpotON + 200 uL', load:'Load 75 uL dropwise', close:'Close + light shield', run:'Start run' };
-const NOTES = { check:'MinKNOW counts the pores that respond: at least 800 for a MinION flow cell (5000 PromethION); here 1420',
-  open:'Slide the priming port cover clockwise. The SpotON cover stays shut for now',
-  draw:'P1000 set to 200 uL, tip in the priming port, turn the dial to 220-230: 20-30 uL comes back and the air bubble with it. Never more: the array must stay covered',
-  prime1:'800 uL of priming mix (Flow Cell Flush + BSA + Flow Cell Tether) through the priming port, no bubbles. Wait 5 minutes',
-  libmix:'In a fresh tube: 37.5 uL Sequencing Buffer + 25.5 uL Library Beads (mixed right before use) + 12 uL library = 75 uL',
-  prime2:'Lift the SpotON sample port cover, then 200 uL more priming mix through the PRIMING port, not the SpotON port',
-  load:'75 uL of library onto the SpotON port one drop at a time; let each drop be drawn in before the next',
-  close:'Replace the SpotON cover so its bung seats in the port, close the priming port, fit the light shield, close the lid',
-  run:'Set up the run in MinKNOW. The tether docks the molecules on the membrane; motors engage pores; reads start in minutes' };
-const done = (st, k) => STEPS.indexOf(k) < st.i;
-function flowCell(st, m){
-  const F = FC, z1 = ZTOP, items = [], put = (at, svg, box2) => items.push({ at, svg, box: box2 });
-  let s = box(F.x0, F.y0, 2, F.x0 + F.w, F.y0 + F.l, z1, SHELL, toneI, 1.2);
-  s += shape(on(PZ(z1 + .03), rrUV(F.x0 + 2, F.y0 + 2, F.x0 + F.w - 2, F.y0 + F.l - 2, 2)), '#cfd4d8', .6);
-  // sensor array window: the membrane over 512 channels (2048 wells), seen through the top; wet once primed
-  const wet = done(st, 'prime1'), lit = st.running;
-  s += shape(on(PZ(z1 + .05), rectUV(ARR.x0, ARR.y0, ARR.x0 + ARR.w, ARR.y0 + ARR.l)), wet ? '#b9c7d8' : '#9aa5b0', .9);
-  let g = ''; for (let i = 0; i < 16; i++) for (let j = 0; j < 32; j++){ const X = ARR.x0 + .5 + i*1, Y = ARR.y0 + .56 + j*1.125; g += pd(on(PZ(z1 + .06), rectUV(X - .3, Y - .35, X + .3, Y + .35))); }
-  s += fill(g, lit ? '#43c25c' : wet ? '#7f8ea0' : '#6b7580', lit ? 'opacity=".8"' : 'opacity=".6"');
-  if (st.bubble > 0) s += fill(pd(on(PZ(z1 + .08), ellUV(ARR.x0 + 9, ARR.y0 + 8, 3.2*st.bubble, 2.2*st.bubble, 14))), '#ffffff', 'opacity=".85"') + ink(pd(on(PZ(z1 + .08), ellUV(ARR.x0 + 9, ARR.y0 + 8, 3.2*st.bubble, 2.2*st.bubble, 14))), .7);
-  s += flat(F.x0 + 29, F.y0 + 58, z1 + .05, 'FLO-MIN114  R10.4.1', 2.2, '#5f6b70') + flat(F.x0 + 4, F.y0 + 58, z1 + .05, 'SENSOR ARRAY: 2048 WELLS, 512 CHANNELS', 1.5, '#5f6b70');
-  // waste ports (two small holes), priming port with rotating cover, SpotON port with hinged cover
-  for (const w of WP) s += shape(on(PZ(z1 + .05), ellUV(w[0], w[1], 1.2, 1.2, 10)), '#2b2523', .5);
-  s += flat(WP[1][0] + 7, WP[1][1], z1 + .05, 'WASTE 1   WASTE 2', 1.4, '#5f6b70');
-  put([PP[0], PP[1], z1], shape(on(PZ(z1 + .05), ellUV(PP[0], PP[1], 3.2, 3.2, 16)), '#8f989b', .8) + shape(on(PZ(z1 + .06), ellUV(PP[0], PP[1], 1.6, 1.6, 12)), done(st, 'open') && !done(st, 'close') ? '#2b2523' : '#8f989b', .5), [[PP[0] - 3.3, PP[1] - 3.3, z1], [PP[0] + 3.3, PP[1] + 3.3, z1 + .1]]);
-  { const a = st.ppCover*Math.PI/2.2, c = [PP[0] + 3.4*Math.sin(a), PP[1] - 3.4*(1 - Math.cos(a))]; // the cover slides clockwise around a pivot
-    put([c[0], c[1], z1 + .8], cyl(c[0], c[1], z1 + .1, z1 + 1.2, 3.4, DARK2, toneI, .8, 16) + (vis([0,0,1]) ? ink(pd([[c[0] - 2, c[1], z1 + 1.22], [c[0] + 2, c[1], z1 + 1.22]], false), .9) : ''), [[c[0] - 3.5, c[1] - 3.5, z1 + .1], [c[0] + 3.5, c[1] + 3.5, z1 + 1.3]]); }
-  put([SP[0], SP[1], z1], shape(on(PZ(z1 + .07), ellUV(SP[0], SP[1], 2.2, 2.2, 14)), '#8f989b', .7) + shape(on(PZ(z1 + .08), ellUV(SP[0], SP[1], 1.1, 1.1, 10)), '#2b2523', .5), [[SP[0] - 2.3, SP[1] - 2.3, z1], [SP[0] + 2.3, SP[1] + 2.3, z1 + .1]]);
-  { const a = st.spCover*1.9, h = [SP[0], SP[1] + 2.4];   // hinged flap lifts toward +y
-    const pr = [[0, 0], [0, 4.8], [1.2, 4.8], [1.2, 0]].map(([dz, dy]) => [h[1] - dy*Math.cos(a) + dz*Math.sin(a), z1 + .1 + dy*Math.sin(a) + dz*Math.cos(a)]);
-    const A = pr.map(([y, z]) => [SP[0] - 2.4, y, z]), B = pr.map(([y, z]) => [SP[0] + 2.4, y, z]);
-    put([SP[0], SP[1] + 1, z1 + 1], loft(A, B, n => toneI(n, DARK2)) + (vis([0,1,0]) ? shape(B, toneI([0,1,0], DARK2), .6) : vis([0,-1,0]) ? shape(A, toneI([0,-1,0], DARK2), .6) : '') + hullInk([...A, ...B], 1.2), [[SP[0] - 2.5, SP[1] - 2.6, z1 + .1], [SP[0] + 2.5, SP[1] + 2.6, z1 + 5]]); }
-  s += flat(PP[0] + 7, PP[1] - 2, z1 + .05, 'PRIMING PORT', 1.5, '#5f6b70') + flat(SP[0] + 6, SP[1], z1 + .05, 'SpotON', 1.6, '#5f6b70');
-  // light shield: slides on at the end
-  if (st.shield > 0){ const dy = 40*(1 - st.shield); put([F.x0 + F.w/2, F.y0 + 60 + dy, z1 + 2.5], box(F.x0 + 1, F.y0 + 30 + dy, z1 + 1.4, F.x0 + F.w - 1, F.y0 + 100 + dy, z1 + 2.6, DARK2, toneI, 1) + flat(F.x0 + F.w/2, F.y0 + 65 + dy, z1 + 2.63, 'LIGHT SHIELD', 2, '#f2efe7'), [[F.x0, F.y0 + 30 + dy, z1 + 1.4], [F.x0 + F.w, F.y0 + 100 + dy, z1 + 2.7]]); }
-  // the pipette, when a step uses one: a tip above the port in use
-  if (st.pip){ const p = st.pip, tip = [p.x, p.y, z1 + .4 + 14*(1 - p.in)], top = [p.x, p.y, tip[2] + 26];
-    let pip = rod(tip, add(tip, [0, 0, 9]), .45, matOf('#eef0f0'), toneI, .6, 2.4) + rod(add(tip, [0, 0, 9]), top, 2.4, matOf('#eef0f0'), toneI, .8) + rod(top, add(top, [0, 0, 8]), 3.2, matOf(p.col), toneI, .9);
-    if (p.liq > 0) pip += `<g opacity=".8">${rod(add(tip, [0, 0, .6]), add(tip, [0, 0, .6 + 7*p.liq]), .5, matOf(p.lcol), toneI, .3, 1.7)}</g>`;
-    if (p.drop) pip += bead([p.x, p.y, tip[2] - .3 - 3*p.drop], 1.1*(1 - .3*p.drop), p.lcol, .5);
-    put([p.x, p.y, top[2]], pip, [[p.x - 3.3, p.y - 3.3, tip[2]], [p.x + 3.3, p.y + 3.3, top[2] + 8]]); }
-  put([F.x0 + F.w/2, F.y0 + F.l/2, 6], s, [[F.x0, F.y0, 2], [F.x0 + F.w, F.y0 + F.l, z1 + .1]]);
-  // tubes beside the flow cell: priming mix and library mix, levels falling as they are used
-  const tube = (x, y, lvl, col, lab2) => { let t = (lvl > .02 ? cyl(x, y, 2.3, 2.3 + 10*lvl, 2.3, matOf(col), toneI, .3, 14) : '') + `<g opacity=".5">${cyl(x, y, 2, 14, 2.7, CLEAR, toneI, .8, 16)}</g>`; put([x, y, 8], t, [[x - 2.8, y - 2.8, 2], [x + 2.8, y + 2.8, 14.2]]); return flat(x, y - 5.5, 2.05, lab2, 1.6, '#5f6b70'); };
-  s = tube(F.x0 + 44, F.y0 + 108, st.primeLvl, '#cfe6ff', 'PRIMING MIX 1205 uL') + tube(F.x0 + 44, F.y0 + 92, st.libLvl, '#f3a6bb', st.libMixed ? 'LIBRARY MIX 75 uL' : 'LIBRARY 12 uL');
-  put([F.x0 + 44, F.y0 + 100, 2.05], s, [[F.x0 + 40, F.y0 + 85, 2], [F.x0 + 48, F.y0 + 115, 2.1]]);
-  return items;
+/* ---------- the flow cell: its own frame (u across, v along from the clip end, w up; millimetres), turned over about its long axis ---------- */
+const FW = 32.6, FL = 110, HB = 4.6, FH = 6.2, FK = 1.5; let FX = 108, FY = 182, FZ = 2;      // base to HB, clear lid to FH; drawn FK times life size
+let PHI = 0;                                                                           // 0 = face up, PI = underside up
+const T = (u, v, w) => { const c = Math.cos(PHI), s = Math.sin(PHI), du = u - FW/2, dw = w - FH/2;
+  return [FX + FK*(FW/2 - du*c + dw*s), FY - FK*v, FZ + FK*(FH/2 + du*s + dw*c + (FW - FH)/2*Math.abs(s))]; };
+const TV = (du, dv, dw) => { const c = Math.cos(PHI), s = Math.sin(PHI); return [-(du*c - dw*s), -dv, du*s + dw*c]; };   // a direction in the flow cell's frame
+const topUp = () => vis(TV(0, 0, 1)), botUp = () => vis(TV(0, 0, -1));
+const onF = (uv, w) => uv.map(([u, v]) => T(u, v, w));
+const cen3 = pts => pts.reduce((a, p) => add(a, p), [0, 0, 0]).map(v => v/pts.length);
+// a slab between two rings (any orientation): sides, whichever cap faces the viewer, outline
+function slab(A, B, m, w = .8, capFill = null){ let s = loft(A, B, n => toneI(n, m)); const ca = cen3(A), cb = cen3(B);
+  for (const [Q, o] of [[A, sub(ca, cb)], [B, sub(cb, ca)]]){ if (Math.hypot(...o) < 1e-6) continue; const n = norm(o); if (vis(n)) s += fill(pd(Q), capFill || toneI(n, m)) + (w ? ink(pd(Q), w*.8) : ''); }
+  return s + (w ? hullInk([...A, ...B], w) : ''); }
+const prism = (uv, w0, w1, m, w = .8, capFill = null) => slab(onF(uv, w0), onF(uv, w1), m, w, capFill);
+// text lying on the top (or underside) of the flow cell, read along its length like the printing on the real one
+const ftext = (u, v, w, str, size, col, under = false) => `<text transform="${txM(P(...T(u, v, w)), Dv(...TV(0, -1, 0)), Dv(...TV(under ? -1 : 1, 0, 0)))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em">${str}</text>`;
+// a channel of constant width along a polyline, as one filled outline (rectangles + round joints, all wound the same way)
+function bandD(pts, wid, w){ let d = ''; const r = wid/2;
+  for (let i = 0; i < pts.length; i++){ d += pd(onF(ellUV(pts[i][0], pts[i][1], r, r, 12), w));
+    if (i){ const a = pts[i - 1], b = pts[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1])/L2*r, (b[0] - a[0])/L2*r];
+      d += pd(onF([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]], w)); } }
+  return d; }
+function cutPath(pts, t){ if (t <= 0) return []; const out = [pts[0]]; let tot = 0; for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+  let left = tot*Math.min(1, t); for (let i = 1; i < pts.length; i++){ const a = pts[i - 1], b = pts[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 >= left){ out.push([a[0] + (b[0] - a[0])*left/L2, a[1] + (b[1] - a[1])*left/L2]); return out; } out.push(b); left -= L2; }
+  return out; }
+// layout, measured off the photographs
+const ARR = { u0: 12.6, u1: 20.9, v0: 12.5, v1: 30.5 }, FRAME = { u0: 11.6, u1: 21.9, v0: 10.3, v1: 31.6 };
+const PPU = [26, 66], PIV = [13.3, 66], SPU = [16.75, 28.6], WPU = [[29.6, 72.6], [5.5, 104]];
+const INLET = [PPU, [20.5, 60.5], [16.75, 56.5], [16.75, 31]], RETURN = [[16.75, 12], [16.75, 7.6], [7, 7.6], [7, 71], [5.5, 77]];
+const SERP = [[5.5, 77], [27, 77], [27, 86], [5.5, 86], [5.5, 95], [27, 95], [27, 104], [5.5, 104]];
+const SCREWS = [[2.8, 2.9], [29.8, 2.9], [3.7, 30.6], [28.9, 30.6], [3.7, 59], [28.9, 59]];
+const LEN = pts => { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return t; };
+const L1 = LEN(INLET), L2 = 19, L3 = LEN(RETURN);
+const wPt = (uv, w = FH) => { const k = PHI; PHI = 0; const p = T(uv[0], uv[1], w); PHI = k; return p; };   // where a point is with the flow cell face up
+const MATRIX = Array.from({length:100}, (_, i) => { const x = i % 10, y = (i/10) | 0; return x === 0 || y === 9 || ((x*7 + y*13 + x*y*3) % 5 < 2 && (x + y) % 2 === 0) || (y === 0 && x % 2 === 0) || (x === 9 && y % 2 === 1) || ((x*x + y*5) % 7 === 1); });
+/* the light shield, traced from ONT's loading diagrams: a plate with a straight leading edge that goes against the clip,
+   waisted sides, two feet, and between the feet an arched notch that clears the SpotON cover */
+const SHIELD = [[3.5, 8.5], [29.1, 8.5], [30.6, 10], [30.6, 24], [29, 25.5], [29, 29], [31.2, 30.5], [31.2, 38.5], [29.7, 40], [22.5, 40], [21.5, 39], [21.5, 31], [20.8, 28], [19, 25.6], [16.75, 24.5], [14.5, 25.6], [12.7, 28], [12, 31], [12, 39], [11, 40], [2.9, 40], [1.4, 38.5], [1.4, 30.5], [3.6, 29], [3.6, 25.5], [2, 24], [2, 10]];
+
+/* ---------- the MinION Mk1D (about 125 x 55 x 13 mm, drawn at the flow cell's scale) ---------- */
+const DV = { x0: 16, x1: 98.5, y0: 14, y1: 201.5, z0: 2, z1: 21.5, bx0: 31.8, bx1: 82.7, by0: 21, by1: 194.5, bz: 11.2 };   // hinge and USB-C at y0 (far), clip at y1 (near)
+const SHX = 22, SHY = 264, BENCH = [108, 182, 2], BAY = [32.8, 192.5, DV.bz], LIDOPEN = 100*Math.PI/180;
+const STEELM = matOf('#c9ced0'), LIDK = { l:'#3a3634', m:'#262321', d:'#141211' };
+// where the flow cell is: on the bench, lifted, carried over the bay, lowered, then pushed under the clip
+function setPlace(st){ const t = st.ins, a0 = ease(c01(t/.2)), a1 = ease(c01((t - .2)/.35)), a2 = ease(c01((t - .55)/.25)), a3 = ease(c01((t - .8)/.2));
+  FX = BENCH[0] + (BAY[0] - BENCH[0])*a1; FY = BENCH[1] + (BAY[1] - 5 - BENCH[1])*a1 + 5*a3; FZ = BENCH[2] + 32*a0 - (34 - BAY[2])*a2 - (st.press || 0)*.0; }
+/* the lid is as long as the device; while it stands open it is drawn cut short at a fixed height, so it does not tower
+   over the figure, and it comes back to full length as it closes */
+const lidPts = a => { const L = Math.min(184, 44/Math.max(Math.sin(a), .05)); return [[0, 0], [L, 0], [L, 3], [0, 3]].map(([d, n]) => [DV.y0 + 1 + d*Math.cos(a) - n*Math.sin(a), DV.z1 + 1.4 + d*Math.sin(a) + n*Math.cos(a)]); };
+function device(st, fcS, pipS){
+  const D = DV, parts = [], wall = (far, x0, y0, x1, y1) => parts.push({ far, at: [(x0 + x1)/2, (y0 + y1)/2, D.z1], svg: box(x0, y0, D.z0, x1, y1, D.z1, STEELM, toneI, 1.1) });
+  wall(vis([1,0,0]), D.x0, D.y0, D.bx0, D.y1); wall(vis([-1,0,0]), D.bx1, D.y0, D.x1, D.y1); wall(vis([0,1,0]), D.bx0, D.y0, D.bx1, D.by0); wall(vis([0,-1,0]), D.bx0, D.by1, D.bx1, D.y1);
+  const ord = f2 => parts.filter(p => p.far === f2).sort((p, q) => depthOf(p.at) - depthOf(q.at)).map(p => p.svg).join('');
+  // bay floor: dark, with the thermal plate that meets the heat pad and the row of contact pins
+  let s = box(D.bx0, D.by0, D.z0, D.bx1, D.by1, D.bz, matOf('#3a3634'), toneI, .6), z = D.bz + .03, U = u => BAY[0] + FK*(FW - u), V = v => BAY[1] - FK*v;
+  s += shape(on(PZ(z), rrUV(U(10), V(14), U(22.6), V(33.5), 1)), '#b9bfc1', .6) + shape(on(PZ(z), rectUV(U(9.2), V(42.6), U(23.2), V(49))), '#1d2b24', .4);
+  let g = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 20; j++) g += pd(on(PZ(z + .01), rectUV(U(9.6 + j*.66), V(43.2 + i*3), U(10 + j*.66), V(45.4 + i*3)))); s += fill(g, '#d9b44a');
+  s += ord(true) + fcS + ord(false);
+  // on top: the steel clip at the far end, the light bar and hinge knuckles at the USB-C end
+  const cz = D.z1 + .25;
+  s += box(D.bx0 + 1.5, D.by1 - 10, cz, D.bx1 - 1.5, D.y1 - 1.5, cz + .8, STEEL, toneI, .7) + (vis([0,0,1]) ? flat((D.bx0 + D.bx1)/2, D.y1 - 6.6, cz + .83, 'MinION', 2.6, '#4a5052') : '');
+  const led = st.running ? '#43c25c' : st.checkU > 0 && st.checkU < 1 ? (Math.floor(st.checkU*24) % 2 ? '#43c25c' : '#3d7bff') : st.ins >= 1 ? '#3d7bff' : '#8fa0b8';
+  for (let i = 0; i < 5; i++) s += shape(on(PZ(D.z1 + .03), rrUV(D.x0 + 3 + i*2.2, D.y0 + 1.6, D.x0 + 4.4 + i*2.2, D.by0 - 2.2, .4, 3)), led, .3);
+  for (const x of [D.bx0 + 2, D.bx1 - 8]) s += box(x, D.y0 + .4, D.z1, x + 6, D.y0 + 3.2, D.z1 + 2.2, LIDK, toneI, .5);
+  s += box((D.x0 + D.x1)/2 - 4.5, D.y0 - 5, D.z0 + 5, (D.x0 + D.x1)/2 + 4.5, D.y0, D.z0 + 9.5, DARK2, toneI, .6);   // USB-C plug
+  return s + pipS;
 }
+function lidSVG(st){ const pr = lidPts(st.lid*LIDOPEN), A = pr.map(([y, z]) => [DV.x0 + .8, y, z]), B = pr.map(([y, z]) => [DV.x1 - .8, y, z]);
+  let s = loft(A, B, n => toneI(n, LIDK)) + (vis([1,0,0]) ? shape(B, toneI([1,0,0], LIDK), .7) : vis([-1,0,0]) ? shape(A, toneI([-1,0,0], LIDK), .7) : '') + hullInk([...A, ...B], 1.3);
+  return { svg: `<g opacity="${f(st.lid > .5 ? 1 : .42 + 1.16*st.lid)}">${s}</g>`, box: bbOf([...A, ...B]) }; }
+const bbOf = pts => [[0, 1, 2].map(i => Math.min(...pts.map(p => p[i]))), [0, 1, 2].map(i => Math.max(...pts.map(p => p[i])))];
+
+const STEPS = ['insert', 'check', 'open', 'draw', 'prime1', 'libmix', 'prime2', 'load', 'close', 'run'];
+const NAMES = { insert:'Insert into MinION', check:'Flow cell check', open:'Open priming port', draw:'Draw back 20-30 uL', prime1:'Prime 800 uL', libmix:'Mix library (75 uL)', prime2:'Open SpotON + 200 uL', load:'Load 75 uL dropwise', close:'Close up + light shield', run:'Start sequencing' };
+const NOTES = { insert:'Flow cell out of the fridge, 20 minutes in its packaging at room temperature. Then slide it under the clip and press down on the priming port cover: the heat pad meets the thermal plate, the pins meet the contacts',
+  check:'MinKNOW: Start, Flow cell check. It reads a QC molecule in the storage buffer and counts the pores that respond: at least 800 for a MinION flow cell (5000 PromethION); here 1420. Takes minutes; do not press Stop',
+  open:'Slide the priming port cover clockwise: it pivots on its screw. The SpotON cover stays shut for now',
+  draw:'P1000 set to 200 uL, tip upright in the priming port, turn the dial to 220-230: 20-30 uL comes back and the air bubble with it. Never more: the array must stay covered',
+  prime1:'800 uL of priming mix (Flow Cell Flush + BSA + Flow Cell Tether) through the priming port, slowly, to the first stop only so no air follows. It pushes the storage buffer on into the waste channel. Wait 5 minutes',
+  libmix:'During the wait, in a fresh tube: 37.5 uL Sequencing Buffer + 25.5 uL Library Beads (they settle: mix right before use) + 12 uL library = 75 uL, mixed gently by pipetting',
+  prime2:'Lift the SpotON sample port cover, then 200 uL more priming mix through the PRIMING port, not the SpotON port. A little buffer may well up in the open SpotON port and sink back',
+  load:'Mix the library once more, then 75 uL onto the SpotON port one drop at a time, tip just above the port, never in it. Each drop must be drawn in before the next',
+  close:'SpotON cover back so its bung seats in the port, priming port closed, light shield on with its straight edge against the clip, lid closed',
+  run:'MinKNOW: Start sequencing. Position, kit, run options, basecalling, output, Start. The tether docks the molecules on the membrane; motors engage pores; reads start in minutes' };
+const done = (st, k) => STEPS.indexOf(k) < st.i;
+const screw = (u, v, w, r, m = TAB) => prism(ellUV(u, v, r, r, 12), w, w + .5, m, .5) + (topUp() ? `<path d="${pd(onF([[u - r*.55, v], [u + r*.55, v]], w + .52), false)}${pd(onF([[u, v - r*.55], [u, v + r*.55]], w + .52), false)}" fill="none" stroke="#8d8a84" stroke-width=".5" stroke-linecap="round"/>` : '');
+function fcTop(st){
+  const z = HB + .02, lit = st.running; let s = '';
+  // channels moulded into the black base, seen through the clear lid
+  s += fill(bandD(INLET, 5, z) + bandD(RETURN, 3, z) + bandD(SERP, 5.6, z), '#141211');
+  // liquid: storage buffer as shipped; the priming mix advances from the priming port, over the array, round the return
+  // channel, and pushes the storage buffer on into the waste channel
+  const d = st.front*(L1 + L2 + L3), sf = st.serp, aP = c01((d - L1)/L2);
+  s += `<g opacity=".8">${fill(bandD(INLET, 4.2, z + .01) + bandD(RETURN, 2.3, z + .01), STORE)}`;
+  if (d > 0) s += fill(bandD(cutPath(INLET, d/L1), 4.2, z + .012), PMIX);
+  if (d > L1 + L2) s += fill(bandD(cutPath(RETURN, (d - L1 - L2)/L3), 2.3, z + .012), PMIX);
+  if (sf > 0) s += fill(bandD(cutPath(SERP, sf), 4.8, z + .01), STORE) + (sf > .12 ? fill(bandD(cutPath(SERP, sf - .12), 4.8, z + .012), PMIX) : '');
+  s += '</g>';
+  // sensor array: metal frame, the gold chip, its wells (one mark = one channel of four wells)
+  s += shape(onF(rrUV(FRAME.u0, FRAME.v0, FRAME.u1, FRAME.v1, .6), z + .02), '#aab0b1', .6) + shape(onF(rectUV(ARR.u0, ARR.v0, ARR.u1, ARR.v1), z + .03), '#cdb057', .5);
+  let g = ''; for (let i = 0; i < 16; i++) for (let j = 0; j < 32; j++){ const U = ARR.u0 + .26 + i*.5185, V = ARR.v0 + .28 + j*.5625; g += pd(onF(rectUV(U - .15, V - .17, U + .15, V + .17), z + .04)); }
+  s += fill(g, lit ? '#2f9e48' : '#8f7426', lit ? 'opacity=".95"' : 'opacity=".75"');
+  const ar = (v0, v1, col, op) => `<g opacity="${f(op)}">${fill(pd(onF(rectUV(ARR.u0, Math.max(ARR.v0, v0), ARR.u1, Math.min(ARR.v1, v1)), z + .05)), col)}</g>`;
+  s += ar(ARR.v0, ARR.v1, STORE, .38) + (aP > 0 ? ar(ARR.v1 - aP*(ARR.v1 - ARR.v0), ARR.v1, PMIX, .5) : '') + (st.libOn > 0 ? ar(ARR.v0, ARR.v1, LIBC, .5*st.libOn) : '');
+  if (st.checkU > 0 && st.checkU < 1){ const v = ARR.v0 + (ARR.v1 - ARR.v0)*((st.checkU*5) % 1); s += ar(v - 1.2, v + 1.2, '#43c25c', .8); }                     // the check sweeps the channels
+  if (st.shim > 0 && st.shim < 1) for (let k2 = 0; k2 < 3; k2++){ const v = ARR.v1 - (ARR.v1 - ARR.v0)*((st.shim*4 + k2/3) % 1); s += ar(v - .5, v + .5, '#ffffff', .7); }   // flow passing over the array
+  if (st.pulse > 0 && st.pulse < 1){ const v = SPU[1] - (SPU[1] - ARR.v0)*st.pulse; s += ar(v - 1.5, v + 1.5, LIBC, .9*(1 - st.pulse*.5)); }                     // a drop of library spreading from the port
+  // SpotON sample port and priming port: holes into the chamber, seen through the lid
+  s += shape(onF(ellUV(SPU[0], SPU[1], 1.9, 1.9, 14), z + .06), '#1f1c1b', .5) + shape(onF(ellUV(SPU[0], SPU[1], 1, 1, 10), z + .07), st.libOn > 0 && !done(st, 'close') ? LIBC : '#6f6a63', .4);
+  s += shape(onF(ellUV(PPU[0], PPU[1], 2.1, 2.1, 14), z + .06), '#8f989b', .5) + shape(onF(ellUV(PPU[0], PPU[1], 1.05, 1.05, 10), z + .07), '#141211', .4);
+  // the air bubble that sits by the priming port after shipping; drawing back pulls it to the port and out
+  if (st.bubble > 0){ const b = st.bubble, c = [PPU[0] + (22.6 - PPU[0])*b, PPU[1] + (62.6 - PPU[1])*b]; s += shape(onF(ellUV(c[0], c[1], 1.9*(.35 + .65*b), 1.3*(.35 + .65*b), 12), z + .08), '#ffffff', .5); }
+  for (const w of WPU) s += shape(onF(ellUV(w[0], w[1], .9, .9, 10), z + .06), '#6f6a63', .4);
+  // printing: data matrix code, pore-version sticker, flow cell ID
+  s += shape(onF(rectUV(23.3, 10.4, 29.5, 16.6), z + .02), '#f6f2e6', .4); g = '';
+  MATRIX.forEach((on2, i) => { if (on2){ const U = 23.6 + (i % 10)*.56, V = 10.7 + ((i/10) | 0)*.56; g += pd(onF(rectUV(U, V, U + .56, V + .56), z + .03)); } }); s += fill(g, '#141211');
+  s += shape(onF(ellUV(27.2, 20.6, 3.3, 3.3, 18), z + .02), '#fbfaf3', .5) + ftext(26.7, 20.6, z + .03, 'R10.4.1', 1.75, INK);
+  s += ftext(27.6, 45.5, z + .02, 'FBH12345', 3.4, '#f2efe7');
+  return s;
+}
+const shieldSlab = (pts, th = 1) => slab(pts, pts.map(p => add(p, [0, 0, th])), TAB, .9);
+function fcAbove(st, pip){
+  const z = FH + .02; let s = '';
+  for (const [u, v] of SCREWS) s += screw(u, v, z - .3, 1.45);
+  // small window over the inlet channel, with a pinhole
+  s += `<g opacity=".85">${shape(onF(rrUV(12, 54.7, 21, 58.3, 1), z), '#9aa1a6', .5)}</g>` + fill(pd(onF(ellUV(17.2, 56.3, .45, .45, 8), z + .01)), '#141211');
+  // priming port: its mouth in the lid, under a cover plate that pivots clockwise on its screw (wheel logo over the port)
+  if (st.ppCover > .2) s += shape(onF(ellUV(PPU[0], PPU[1], 1.7, 1.7, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(PPU[0], PPU[1], .85, .85, 10), z + .01)), '#141211');
+  { const a = st.ppCover*Math.PI/2, c = Math.cos(a), sn = Math.sin(a), R2 = ([p, q]) => [PIV[0] + p*c - q*sn, PIV[1] + p*sn + q*c];
+    const plate = [...arcUV(-2.4, -2.1, 1.6, 180, 270, 4), ...arcUV(16.6, -2.1, 1.6, 270, 360, 4), ...arcUV(16.6, 2.1, 1.6, 0, 90, 4), ...arcUV(-2.4, 2.1, 1.6, 90, 180, 4)].map(R2), dz = -.5*(st.press || 0);
+    s += prism(plate, z + dz, z + 1.1 + dz, TAB, .8) + screw(PIV[0], PIV[1], z + 1.1 + dz, 2.2, BLK);
+    if (topUp()){ const lc = R2([12.7, 0]); s += `<path d="${pd(onF(ellUV(lc[0], lc[1], 1.7, 1.7, 16), z + 1.13 + dz))}" fill="none" stroke="#6f6a63" stroke-width="1.5" stroke-dasharray="1.6 .9"/>`;
+      if (st.press > 0) s += `<path d="${pd(onF(ellUV(lc[0], lc[1], 2.2 + 2.5*st.press, 2.2 + 2.5*st.press, 18), z + 1.14))}" fill="none" stroke="var(--accent,#f4b829)" stroke-width="${f(2.2*(1 - .5*st.press))}"/>`; } }
+  if (pip && pip.at === 'pp') s += pipSVG(pip);
+  // SpotON sample port cover: the foot (arrow sticker) stays stuck down; the tab hinges up along its edge, bung underneath
+  s += prism(rectUV(3.2, 45.6, 12.5, 51), z, z + .35, TAB, .6);
+  if (topUp()) s += fill(pd(onF(rectUV(6.2, 46.9, 7.4, 49.7), z + .37)) + pd(onF(rectUV(8, 47.6, 8.5, 49), z + .37)) + pd(onF(rectUV(8.9, 47.6, 9.4, 49), z + .37)) + pd(onF([[10, 47.7], [11.2, 47.7], [11.2, 47], [12.2, 48.3], [11.2, 49.6], [11.2, 48.9], [10, 48.9]], z + .37)), '#f6f2e6');
+  { const a = st.spCover*1.75, c = Math.cos(a), sn = Math.sin(a), hu = 12.5, TT = (u, v, dw) => T(hu + (u - hu)*c - dw*sn, v, z + (u - hu)*sn + dw*c);
+    const out = [[12.5, 28.6], [SPU[0], 25.2], [21, 28.6], [21, 51], [12.5, 51]], A = out.map(([u, v]) => TT(u, v, 0)), B = out.map(([u, v]) => TT(u, v, .9));
+    let tab = slab(A, B, TAB, .8), port = '';
+    if (st.spCover < .04 && topUp()) tab += ftext(17.5, 40, z + .93, 'SpotON', 2.9, '#f2efe7');
+    if (st.spCover > .3){ const bung = ellUV(SPU[0], SPU[1], 1.1, 1.1, 10); tab += slab(bung.map(([u, v]) => TT(u, v, 0)), bung.map(([u, v]) => TT(u, v, -1.1)), BLK, .5);
+      // the open port: its mouth in the lid, a dome of liquid when a drop sits on it, and the tip held above
+      port = shape(onF(ellUV(SPU[0], SPU[1], 1.5, 1.5, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(SPU[0], SPU[1], .8, .8, 10), z + .01)), st.libOn > 0 ? LIBC : '#141211');
+      if (st.dome > 0){ const q = P(...T(SPU[0], SPU[1], z + .5*st.dome)), r = FK*(1 + 1.3*st.dome)*KQ; port += `<ellipse cx="${f(q[0])}" cy="${f(q[1])}" rx="${f(r)}" ry="${f(r*.72)}" fill="${st.domeCol}" stroke="${INK}" stroke-width=".6"/><ellipse cx="${f(q[0] - r*.3)}" cy="${f(q[1] - r*.28)}" rx="${f(r*.25)}" ry="${f(r*.14)}" fill="#ffffff" opacity=".7"/>`; }
+      if (pip && pip.at === 'sp') port += pipSVG(pip);
+      s += depthOf(TT(16.75, 40, .45)) < depthOf(T(SPU[0], SPU[1], z + 6)) ? tab + port : port + tab; }
+    else s += tab; }
+  // light shield, once it is on: straight edge against the clip, the arch around the SpotON cover
+  if (st.shield >= 1 && topUp()) s += shieldSlab(SHIELD.map(([u, v]) => T(u, v, z + 1.1)), 1.1) + ftext(26.3, 33.5, z + 2.25, 'LIGHT SHIELD', 1.7, '#cfc8b8');
+  return s;
+}
+function fcUnder(){
+  const z = -.02; let s = shape(onF(rrUV(2, 3, 30.6, 62, 1.5), z), '#242120', .5) + shape(onF(rrUV(5, 8, 27.6, 58, .6), z - .01), '#1d2b24', .5);
+  s += shape(onF(rrUV(10, 14, 22.6, 33.5, .8), z - .3), '#55585b', .7);                                       // heat pad over the metal plate, under the array
+  let g = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 20; j++) g += pd(onF(rectUV(9.6 + j*.66, 43.2 + i*3, 10 + j*.66, 45.4 + i*3), z - .02));
+  for (const [u, v] of [[13.5, 37], [15.5, 37], [17.5, 37], [14.5, 39.3], [16.5, 39.3], [16.3, 52.5]]) g += pd(onF(ellUV(u, v, .75, .75, 8), z - .02));
+  s += shape(onF(rectUV(9.2, 42.6, 23.2, 49), z - .015), '#141211', .4) + fill(g, '#d9b44a');                 // connector pins and test pads
+  g = ''; for (const [u, v] of [[7, 11], [7, 13], [7, 30], [9, 36], [24.5, 12], [24.5, 15], [25, 30], [25, 40], [25, 52], [7.5, 52], [7.5, 55], [12, 55], [20, 55], [12, 10.5], [16, 10.5], [20, 10.5]]) g += pd(onF(rectUV(u - .7, v - .45, u + .7, v + .45), z - .02));
+  s += fill(g, '#b9bdbd');
+  // ribbed finger grip under the waste channel
+  const grip = [...arcUV(28, 71, 2.4, -90, 0, 4), ...arcUV(28.4, 106, 2.4, 0, 90, 4), ...arcUV(4.2, 106, 2.4, 90, 180, 4), ...arcUV(4.6, 71, 2.4, 180, 270, 4)];
+  s += prism(grip, -1, 0, BLK, .8);
+  for (let j = 0; j < 7; j++) s += `<path d="${pd(onF([[4.5, 76 + j*4.3], [28.1, 76 + j*4.3]], -1.02), false)}" fill="none" stroke="#141211" stroke-width=".9" stroke-linecap="round"/>`;
+  for (const [u, v] of [[3.4, 5.5], [29.2, 5.5], [3.4, 64], [29.2, 64]]) s += shape(onF(ellUV(u, v, .7, .7, 8), z), '#141211', .3);
+  return s;
+}
+function flowCellSVG(st, pip){
+  const out = rrUV(0, 0, FW, FL, 3), up = topUp();
+  let s = prism(out, 0, HB, BLK, 1.1);
+  if (up) s += fcTop(st);
+  s += `<g opacity="${up ? .3 : 1}">${prism(out, HB, FH, up ? CLEAR : BLK, .9)}</g>`;
+  if (up) s += ink(pd(onF(rrUV(1.3, 1.3, FW - 1.3, FL - 1.3, 2.2), FH + .01)), .5) + fcAbove(st, pip);
+  if (botUp()) s += fcUnder();
+  return s;
+}
+function fcBox(){ const cs = []; for (const u of [0, FW]) for (const v of [0, FL]) for (const w of [-1, FH + 2]) cs.push(T(u, v, w)); return bbOf(cs); }
+
+/* ---------- the pipette: clear tip with the liquid in it, shaft, body, plunger that moves, the set volume beside it ---------- */
+function pipSVG(p){ const tip = [p.x, p.y, p.z], big = p.kind === 'P1000', L = big ? 16 : 13, r1 = big ? 2.5 : 1.8, a = add(tip, [0, 0, L]), b = add(a, [0, 0, 6]), c = add(b, [0, 0, 17]), col = big ? '#3f86dd' : '#eab030';
+  let s = '';
+  if (p.liq > .01) s += rod(add(tip, [0, 0, .25]), add(tip, [0, 0, .25 + (L - .6)*p.liq]), .34, matOf(p.lcol), toneI, .3, .34 + (r1 - .5)*p.liq);
+  s += `<g opacity=".42">${rod(tip, a, .48, CLEAR, toneI, .7, r1)}</g>` + rod(a, b, r1*.82, matOf('#e6e9e9'), toneI, .7, 2.3);
+  s += rod(b, c, 3.2, matOf('#f1f2f0'), toneI, .9) + rod(add(b, [0, 0, 1]), add(b, [0, 0, 4]), 3.35, matOf(col), toneI, .6);
+  const pt = add(c, [0, 0, 1.2 + 4.6*(1 - (p.plg || 0))]); s += rod(c, pt, .9, matOf('#b9bdbd'), toneI, .5) + rod(pt, add(pt, [0, 0, 1.7]), 2.5, matOf(col), toneI, .7);
+  if (p.drop > 0) s += bead([p.x, p.y, p.z - .3 - 1.1*p.drop - (p.dropDz || 0)], 1.3*p.drop, p.lcol, .5);
+  if (p.tag){ const q = P(...add(c, [0, 0, 11])), k = INK_K, fs = 6.6*k, w = p.tag.length*fs*.62 + fs*1.4, h = fs*1.8;
+    s += `<g class="piptag"><rect x="${f(q[0] - w/2)}" y="${f(q[1] - h/2)}" width="${f(w)}" height="${f(h)}" rx="${f(h/2)}" fill="#fffdf4" stroke="${INK}" stroke-width="1.1"/><text x="${f(q[0])}" y="${f(q[1] + fs*.36)}" font-size="${f(fs)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em" fill="${INK}">${p.tag}</text></g>`; }
+  return s; }
+const pipBox = p => [[p.x - 3.6, p.y - 3.6, p.z], [p.x + 3.6, p.y + 3.6, p.z + 48]];
+
+/* ---------- tubes on the bench: priming mix, the library mix being made, and its three parts ---------- */
+const TB = { prime: [180, 146], mix: [180, 130], sb: [180, 114], lib: [180, 98], dna: [180, 82] }, TZ = 2.4;
+const SBC = '#f6b8a6', BEADC = '#c58a55', DNAC = '#9fd8cc';
+function tubes(st){ const items = [], put = (at, svg, box2) => items.push({ at, svg, box: box2 });
+  const tube = (key, layers, cap, name) => { const [x0, y] = TB[key], x = x0 + (key === 'lib' ? st.shake || 0 : 0); let t = '', zc = TZ;
+    for (const [h, col] of layers) if (h > .02){ t += cyl(x, y, zc, zc + h, 2.25, matOf(col), toneI, .3, 14); zc += h; }
+    t += `<g opacity=".5">${cyl(x, y, 2, 14, 2.7, CLEAR, toneI, .8, 16)}</g>` + (cap ? shape(on(PZ(14.05), ellUV(x, y, 2.7, 2.7, 16)).map(q => q), 'none', 0) : '');
+    put([x, y, 8], t, [[x - 2.8, y - 2.8, 2], [x + 2.8, y + 2.8, 14.2]]); return flat(x - 6.5, y, 2.05, name, 1.9, '#5f6b70'); };
+  const m = st.tb, mx = st.mixed, lay = [[3.75*m.mixSB, mix(SBC, LIBC, mx)], [2.55*m.mixLIB, mix(BEADC, LIBC, mx)], [1.2*m.mixDNA, mix(DNAC, LIBC, mx)]].map(([h, c]) => [h*m.mix, c]);
+  let s = tube('prime', [[10*st.primeLvl, PMIX]], 0, 'PRIMING MIX') + tube('mix', lay, 0, 'LIBRARY MIX') + tube('sb', [[9*m.sb, SBC]], 0, 'SEQ BUFFER') + tube('lib', [[7*m.lib, BEADC]], 0, 'LIB BEADS') + tube('dna', [[2.4*m.dna, DNAC]], 0, 'DNA LIBRARY');
+  put([172, 114, 2.05], s, [[166, 74, 2], [176.5, 154, 2.1]]);
+  return items; }
 
 /* ---------- one well, cut open: membrane, pore, electrode, the molecule ---------- */
-const WX0 = 72, WX1 = 150, WY0 = 24, WY1 = 118, ZW = SZ + 22, ZMEM = ZW + 10;   // well block: electrode floor at ZW, membrane at ZMEM
+const WX0 = 112, WX1 = 184, WY0 = 216, WY1 = 306, ZW = SZ + 22, ZMEM = ZW + 10;   // well block: electrode floor at ZW, membrane at ZMEM
 const PC = [WX1 - 36, (WY0 + WY1)/2];
 function well(st, m){
   const items = [], put = (at, svg, box2) => items.push({ at, svg, box: box2 }), run = st.running, docked = done(st, 'load');
@@ -770,72 +937,201 @@ function well(st, m){
   return items;
 }
 
-/* ---------- cards: pore count, current trace, read ---------- */
-const CX = 176;
-function card(y0, w, title, lines, hot, extra = ''){ const x0 = CX, x1 = CX + 1.2, z0 = 2, z1 = 30; let s = box(x0, y0, z0, x1, y0 + w, z1, PAPER, toneI, 1.1);
-  if (facing([1,0,0])){ const X = x1 + .06; s += shape(on(PX(X - .02), rectUV(y0 + .3, z1 - 4.4, y0 + w - .3, z1 - .3)), hot ? 'var(--accent,#93d3b0)' : '#3d3935', .6) + tx(X, y0 + w/2, z1 - 3.1, title, 1.7, hot ? INK : '#f6f2e6', 800);
-    lines.forEach((ln, i) => { if (ln) s += tx(X, y0 + w/2, z1 - 7.6 - 3*i, ln[0], ln[2] || 1.4, ln[1] || INK, 700); }); s += extra; } return s; }
-function cards(st){
-  const X = CX + 1.26, F = facing([1,0,0]), run = st.running; let trace = '', pores = '';
-  if (F){ const y0 = 110 + 38, z0 = 7; let d = '', y = y0; const n = run ? 26 : 0;
-    for (let i = 0; i < n; i++){ const lvl = [9, 4.5, 12, 6.5, 10.5, 3.5, 8, 11.5][(i + st.adv) % 8]; d += `${i ? 'L' : 'M'}`; const a = P(X, y, z0 + lvl), b = P(X, y - 1.3, z0 + lvl); d += `${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`; y -= 1.3; }
-    if (d) trace += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.1"/>`;
-    trace += line([[X, 110 + 2, z0], [X, y0 + .5, z0]], .7) + line([[X, y0 + .5, z0], [X, y0 + .5, z0 + 14]], .7) + tx(X + .02, 129, 4.2, run ? 'pA vs TIME: ~5 kHz, ~400 BASES/S' : 'NO CURRENT YET', 1.25, '#857d6e', 700);
-    if (done(st, 'check')) for (let i = 0; i < 128; i++){ const col = i % 16, row = (i / 16) | 0, y2 = 70 + 36 - col*2.2, z2 = 22 - row*2.1, ok = ((i*7 + 3) % 10) > 2;
-      pores += fill(pd(on(PX(X), rectUV(y2 - .8, z2 - .8, y2 + .8, z2 + .8))), ok ? (run ? '#43c25c' : '#8fd9d1') : '#e2483d'); }
-    pores += tx(X + .02, 90, 5.4, done(st, 'check') ? '1420 PORES AVAILABLE (MIN 800)' : 'RUN THE CHECK', 1.3, INK, 700) + tx(X + .02, 90, 3.2, 'GREEN = ACTIVE, RED = UNAVAILABLE', 1.1, '#857d6e', 700); }
-  const readTxt = run ? Array.from({length:Math.min(st.adv, 18)}, (_, i) => BASES[(st.adv - i + 20) % 4]).reverse().join('') : '';
-  return [ { box: [[CX, 110, 2], [CX + 1.3, 150, 30]], svg: card(110, 40, 'CHANNEL TRACE (MinKNOW)', [], run, trace) },
-    { box: [[CX, 70, 2], [CX + 1.3, 110, 30]], svg: card(70, 40, 'FLOW CELL CHECK', [], done(st, 'check') && !run, pores) },
-    { box: [[CX, 30, 2], [CX + 1.3, 70, 30]], svg: card(30, 40, 'BASECALLS (DORADO)', run ? [[readTxt || '-', '#2f6fbf', 1.9], ['READ 1 OF THIS MOLECULE', '#857d6e', 1.25], ['5mC CALLED FROM THE SAME TRACE', '#857d6e', 1.25], ['OUTPUT: POD5 + FASTQ / BAM', '#857d6e', 1.25]] : [null, ['WAITING FOR THE RUN', '#857d6e', 1.4]], run) } ];
+/* labels: the names go in free corners of the frame. On a phone the shared numbered badges are used instead. */
+function corners(wellL, fcL){
+  if (window.LBL_U && LBL_U()) return xrCallouts([...wellL, ...fcL], [0, BX, 0, BY, 0, 50]);
+  const svgEl = document.getElementById('fig'), vb = svgEl.viewBox.baseVal, btn = document.getElementById('btns'), k = INK_K, fs = 8.6*k, hgt = fs*1.8, gap = hgt + 3*k;
+  const wOf = t => t.length*fs*.62 + fs*1.5; let s = '';
+  const pill = (c, px, py, ex, w) => { c.n = ((window.__ln || (window.__ln = {}))[c.text] || (__ln[c.text] = Object.keys(__ln).length + 1)); const [X, Y] = P(...c.at);
+    return `<g class="tag${c.on ? ' on' : ''}" data-n="${c.n}" data-t="${c.text}"><path d="M${f(X)} ${f(Y)}L${f(ex)} ${f(py)}" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="${f(X)}" cy="${f(Y)}" r="${f(1.4*k)}" fill="${INK}"/>`
+      + `<rect x="${f(px - w/2)}" y="${f(py - hgt/2)}" width="${f(w)}" height="${f(hgt)}" rx="${f(hgt/2)}" fill="${c.on ? 'var(--accent,#f4b829)' : '#fff4d6'}" stroke="${INK}" stroke-width="1.2"/>`
+      + `<text x="${f(px)}" y="${f(py + fs*.36)}" font-size="${f(fs)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em" fill="${INK}">${c.text}</text></g>`; };
+  // both lists sit below the board: the well's names on the right (under the well block), the others on the left
+  let xl = vb.x + 2*k; if (btn && svgEl.getScreenCTM()){ const r = btn.getBoundingClientRect(), q = new DOMPoint(r.right + 14, r.top).matrixTransform(svgEl.getScreenCTM().inverse()); xl = Math.max(xl, q.x); }
+  const col = (L, right) => { const n = L.length; if (!n) return; const x = right ? vb.x + vb.width - 2*k : xl, y0 = vb.y + vb.height - n*gap + hgt*.2 - (right ? 3*gap : 0);
+    L.slice().sort((p, q) => P(...p.at)[1] - P(...q.at)[1]).forEach((c, i) => { const w = wOf(c.text), py = y0 + i*gap; s += right ? pill(c, x - w/2, py, x - w, w) : pill(c, x + w/2, py, x + w, w); }); };
+  col(wellL, true); col(fcL, false);
+  return s;
 }
-
 let LB = [];
 function scene(st, m){
   const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
-  LB = [];
-  let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([FC.x0, FC.y0, 2], [FC.x0 + FC.w, FC.y0 + FC.l, ZTOP]), 2, btop) + castShadow(cs([WX0, WY0, 2], [WX1, WY1, ZMEM]), 2, btop);
-  for (const y of [30, 70, 110]) s += castShadow(cs([CX, y, 2], [CX + 1.2, y + 40, 30]), 2, btop);
-  s += `<path d="${pd([[ARR.x0 + ARR.w, ARR.y0 + 10, ZTOP], [WX0, WY0, ZMEM]], false)}${pd([[ARR.x0 + ARR.w, ARR.y0 + 14, ZTOP], [WX0, WY1, ZMEM]], false)}" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="${f(3*INK_K)} ${f(3*INK_K)}" opacity=".6"/>`;
-  s += byDepth([...flowCell(st, m), ...well(st, m), ...cards(st)]);
-  const run = st.running, docked = done(st, 'load');
-  LB.push({ at: [PP[0], PP[1], ZTOP + 1.3], text: 'PRIMING PORT COVER', on: st.i === 1 || st.i === 7 }, { at: [SP[0], SP[1] + 2, ZTOP + 1], text: 'SpotON SAMPLE PORT', on: st.i === 5 || st.i === 6 }, { at: [WP[0][0], WP[0][1], ZTOP], text: 'WASTE PORTS', on: false },
-    { at: [ARR.x0 + 2, ARR.y0 + 30, ZTOP], text: 'SENSOR ARRAY (ONE WELL MAGNIFIED)', on: st.i === 0 }, { at: [PC[0], PC[1], ZMEM + 2.4], text: 'NANOPORE (R10.4.1, 2 READER HEADS)', on: run }, { at: [PC[0] - 8, PC[1] - 14, ZMEM - .3], text: 'MEMBRANE', on: false },
+  LB = []; PHI = st.phi; setPlace(st);
+  const D = DV, inBay = st.ins >= .7, fcPts = []; for (const u of [0, FW]) for (const v of [0, FL]) for (const w of [0, FH]) fcPts.push(T(u, v, w));
+  const lid = lidSVG(st), lidOver = st.lid < .6;
+  let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([D.x0, D.y0, 2], [D.x1, D.y1, D.z1]), 2, btop) + (inBay ? '' : castShadow(fcPts, 2, btop)) + castShadow(cs([WX0, WY0, 2], [WX1, WY1, ZMEM]), 2, btop) + (lidOver ? '' : castShadow(cs(lid.box[0], lid.box[1]), 2, btop));
+  // USB-C lead to the computer that runs MinKNOW
+  { const x = (D.x0 + D.x1)/2, cord = [[x, D.y0 - 5, 9], [x, D.y0 - 8, 3], [x - 18, D.y0 - 9, 2.4], [x - 46, D.y0 - 2, 2.4], [8, D.y0 + 14, 2.4], [8, D.y0 + 22, 2.4]];
+    s += `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(2.6)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(1.6)} stroke-linecap="round" stroke-linejoin="round"/>` + flat(8, D.y0 + 62, 2.05, 'USB-C TO THE COMPUTER (MinKNOW)', 2.2, '#5f6b70'); }
+  const up = topUp(), flipped = st.phi > Math.PI/2, pip = st.pip, pipIn = pip && pip.at && inBay;
+  if (up && st.lid > .5) s += `<path d="${pd([T(ARR.u0, ARR.v0, FH), [WX0, WY1, ZMEM]], false)}${pd([T(ARR.u0, ARR.v1, FH), [WX0, WY0, ZMEM]], false)}" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="${f(3*INK_K)} ${f(3*INK_K)}" opacity=".6"/>`;
+  const fcS = flowCellSVG(st, pipIn ? pip : null), items = [];
+  items.push({ at: [(D.x0 + D.x1)/2, (D.y0 + D.y1)/2, D.z1], svg: device(st, inBay ? fcS : '', '') + (lidOver ? lid.svg : ''), box: [[D.x0, D.y0, D.z0], [D.x1, D.y1, D.z1 + 1.2]] });
+  if (!inBay) items.push({ at: T(FW/2, FL/2, FH), svg: fcS, box: fcBox() });
+  if (!lidOver) items.push({ at: boxMid(lid.box), svg: lid.svg, box: lid.box });
+  if (pip && !pipIn) items.push({ at: [pip.x, pip.y, pip.z + 30], svg: pipSVG(pip), box: pipBox(pip) });
+  // the light shield: on the bench until the end, then carried onto the flow cell
+  if (st.shield < 1){ const e = ease(st.shield), rest = SHIELD.map(([u, v]) => [SHX + FK*(FW - u), SHY - FK*(v - 8.5), 2.2]), on2 = SHIELD.map(([u, v]) => wPt([u, v], FH + 1.1)), pts = rest.map((p, i) => add(lerp(p, on2[i], e), [0, 0, 34*Math.sin(Math.PI*e)]));
+    items.push({ at: add(cen3(pts), [0, 0, 2]), svg: shieldSlab(pts, 1.6) + (st.shield === 0 ? flat(SHX + FK*(FW - 26.3), SHY - FK*25, 3.85, 'LIGHT SHIELD', 2.5, '#cfc8b8') : ''), box: bbOf([...pts, ...pts.map(p => add(p, [0, 0, 1.7]))]) }); }
+  s += byDepth([...items, ...tubes(st), ...well(st, m)]);
+  const run = st.running, docked = done(st, 'load'), FCL = [], i = st.i;
+  if (!flipped){ FCL.push({ at: T(PIV[0] + 6, PIV[1], FH + 1.2), text: 'PRIMING PORT COVER (PIVOTS ON ITS SCREW)', on: i === 0 || i === 2 || i === 8 }, { at: T(17, 42, FH + 1), text: 'SpotON SAMPLE PORT COVER', on: i === 6 || i === 8 },
+      { at: T(ARR.u0 + 1, 20, FH), text: 'SENSOR ARRAY: 2048 WELLS, 512 CHANNELS', on: i === 1 }, { at: T(16, 90, FH), text: 'WASTE CHANNEL', on: i === 4 || i === 5 });
+    if (st.ppCover > .5) FCL.push({ at: T(PPU[0], PPU[1], FH), text: 'PRIMING PORT', on: i >= 3 && i <= 7 });
+    if (st.spCover > .5) FCL.push({ at: T(SPU[0], SPU[1], FH), text: 'SpotON SAMPLE PORT', on: i === 7 || i === 8 }); }
+  else FCL.push({ at: T(16.3, 24, 0), text: 'HEAT PAD OVER THE METAL PLATE, UNDER THE ARRAY', on: true }, { at: T(16.3, 46, 0), text: 'CONNECTOR PINS TO THE DEVICE', on: true }, { at: T(16.3, 90, -1), text: 'FINGER GRIP, UNDER THE WASTE CHANNEL', on: false });
+  FCL.push({ at: [(D.bx0 + D.bx1)/2, D.y1 - 6, D.z1 + 1], text: 'CLIP: THE ARRAY END SLIDES UNDER IT', on: i === 0 });
+  if (!inBay) FCL.push({ at: [BAY[0] + FK*16.3, BAY[1] - FK*24, D.bz], text: 'THERMAL PLATE AND CONTACT PINS IN THE BAY', on: i === 0 });
+  FCL.push({ at: lidOver ? [D.x0 + 20, D.y0 + 80, D.z1 + 4.4] : [D.x0 + 30, D.y0 - 2, D.z1 + 30], text: lidOver ? 'LID, HINGED AT THE USB-C END' : 'LID, HINGED AT THE USB-C END (DRAWN CUT SHORT WHILE OPEN)', on: i === 9 });
+  FCL.push({ at: st.shield >= 1 ? T(26, 33, FH + 2.2) : [SHX + FK*8, SHY - FK*20, 3.8], text: 'LIGHT SHIELD: STRAIGHT EDGE TO THE CLIP, ARCH ROUND THE SpotON COVER', on: i === 8 });
+  LB.push({ at: [PC[0], PC[1], ZMEM + 2.4], text: 'NANOPORE (R10.4.1, 2 READER HEADS)', on: run }, { at: [PC[0] - 8, PC[1] - 14, ZMEM - .3], text: 'MEMBRANE', on: false },
     { at: [PC[0] + 10, PC[1] - 10, ZW + .2], text: 'ELECTRODE: 1 OF 4 WELLS PER CHANNEL', on: false });
-  if (docked) LB.push({ at: [PC[0], PC[1], ZMEM + 4.2], text: 'MOTOR PROTEIN: UNWINDS, RATCHETS 1 STRAND', on: run }, { at: [PC[0] - 2.2 - 14*2.4, PC[1] + 6 + 14*2.6, ZMEM + .2], text: 'TETHER: HOLDS THE LIBRARY ON THE MEMBRANE', on: st.i >= 8 }, { at: [PC[0], PC[1], ZMEM - 8], text: 'STRAND IN THE PORE CHANGES THE CURRENT', on: run });
+  if (docked) LB.push({ at: [PC[0], PC[1], ZMEM + 4.2], text: 'MOTOR PROTEIN: UNWINDS, RATCHETS 1 STRAND', on: run }, { at: [PC[0] - 2.2 - 14*2.4, PC[1] + 6 + 14*2.6, ZMEM + .2], text: 'TETHER: HOLDS THE LIBRARY ON THE MEMBRANE', on: st.i >= 9 }, { at: [PC[0], PC[1], ZMEM - 8], text: 'STRAND IN THE PORE CHANGES THE CURRENT', on: run });
   if (run) LB.push({ at: [PC[0] + 7, PC[1] - 6, ZMEM - 3], text: 'ION CURRENT, ~180 mV', on: true });
-  return s + xrCallouts(LB, [0, 176, 30, 900, 0, 50]);
+  syncPanel(st);
+  return s + corners(LB, FCL);
 }
+
+/* ---------- MinKNOW, as a schematic of its screens (not a screenshot), and the bench protocol beside it ---------- */
+const hsh = i => { let x = (i + 1)*2654435761 % 4294967296; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return x >>> 0; };
+const PORES = Array.from({ length: 512 }, (_, i) => [0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4][hsh(i) % 11]);      // pores per channel (of 4 wells); the 512 add up to 1420
+{ let t = PORES.reduce((a, b) => a + b, 0), i = 0; while (t !== 1420){ const k = hsh(1000 + i++) % 512; if (t < 1420 && PORES[k] < 4){ PORES[k]++; t++; } else if (t > 1420 && PORES[k] > 0){ PORES[k]--; t--; } } }
+const KITS = { lsk: ['Ligation Sequencing Kit V14', 'SQK-LSK114', 'one sample per flow cell'], nbd: ['Native Barcoding Kit 24 V14', 'SQK-NBD114.24', 'up to 24 barcoded samples, pooled'] };
+function grid(colOf){ const by = {}; for (let i = 0; i < 512; i++){ const c = colOf(i); if (!c) continue; const x = (i % 32)*10, y = ((i/32) | 0)*10; (by[c] || (by[c] = [])).push(`M${x + 1} ${y + 1}h8v8h-8z`); }
+  return `<svg class="mkgrid" viewBox="0 0 320 160" role="img" aria-label="channel panel">${Object.keys(by).map(c => `<path d="${by[c].join('')}" fill="${c}"/>`).join('')}</svg>`; }
+const PCOL = ['#3a4a55', '#9bd3a0', '#5fbf6c', '#2f9e48', '#1c6e33'];
+function panelHTML(st){
+  const i = st.i, kit = KITS[st.kit], chk = st.checkU, checking = chk > 0 && chk < 1, wiz = st.wiz, run = st.running;
+  const phase = run ? 'run' : wiz > 0 ? 'wiz' : checking ? 'checking' : i >= 2 ? 'checked' : st.ins >= 1 ? 'ready' : 'empty';
+  const nav = ['Start', 'Sequencing overview', 'Experiments', 'System messages', 'Host settings'], navOn = phase === 'run' ? 1 : 0;
+  const pos = `<div class="mkpos"><b>MinION Mk1D</b><span>${phase === 'empty' ? 'No flow cell' : 'FLO-MIN114 &middot; FBH12345'}</span><span class="st ${phase}">${{ empty: 'Waiting for a flow cell', ready: 'Flow cell detected', checking: 'Checking flow cell', checked: i >= 2 && i < 9 ? '1420 pores &middot; ready to load' : 'Ready', wiz: 'Setting up the run', run: 'Sequencing' }[phase]}</span></div>`;
+  let main = '';
+  const tiles = hot => `<div class="mktiles">${['Start sequencing', 'Flow cell check', 'Hardware check', 'Analysis'].map((t, k) => `<div class="mktile${k === hot ? ' hot' : ''}">${t}</div>`).join('')}</div>`;
+  if (phase === 'empty') main = `<h3>Start</h3>${tiles(-1)}<p class="mknote">No flow cell in the device yet. Open the lid, slide the flow cell under the clip and press down on the priming port cover. MinKNOW then reads the flow cell type and ID from its chip.</p>`;
+  else if (phase === 'ready') main = `<h3>Start</h3>${tiles(1)}<p class="mknote">Flow cell recognised: <b>FLO-MIN114</b> (R10.4.1), ID <b>FBH12345</b>. Choose <b>Flow cell check</b>, tick the position, <b>Start</b>.</p>`;
+  else if (phase === 'checking'){ const u = Math.round(chk*50)/50, temp = (24 + 13*c01(u/.3)).toFixed(1);
+    main = `<h3>Flow cell check</h3><div class="mkfc"><div class="mkfcbody"><i></i><b></b></div><div class="mkbar"><span style="width:${Math.round(u*100)}%"></span></div><small>${u < .3 ? 'Bringing the flow cell to temperature: ' + temp + ' &deg;C' : 'Scanning the channels: ' + Math.round(u*100) + '%'}</small></div>`
+      + grid(k => (k % 32)/32 < (u - .3)/.7 ? PCOL[PORES[k]] : '#22313b') + `<p class="mknote">A loading bar appears under the flow cell. The check reads a QC molecule that ships in the storage buffer, so the channel panel can say "sequencing": that is the check, not a run. Do not press Stop. A few minutes in real life.</p>`; }
+  else if (phase === 'checked') main = `<h3>Flow cell check <span class="ok">&#10003; complete</span></h3><div class="mkres"><b>1420</b><span>pores available<br><small>warranty minimum for a MinION flow cell: 800</small></span></div>` + grid(k => PCOL[PORES[k]])
+      + `<div class="mklegend">pores per channel (4 wells each): ${[0, 1, 2, 3, 4].map(n => `<i style="background:${PCOL[n]}"></i>${n}`).join(' ')}</div><p class="mknote">Below the minimum on an unused, properly stored flow cell: report it within two days and it is replaced. Now prime and load the flow cell where it sits, then <b>Start sequencing</b>.</p>`;
+  else if (phase === 'wiz'){ const tabs = ['1 Positions', '2 Kit', '3 Run options', '4 Analysis', '5 Output', '6 Review'], t = Math.min(5, Math.floor(wiz));
+    const body = [ ['Position', 'MinION Mk1D &middot; FLO-MIN114 &middot; FBH12345'], ['Experiment name', 'my_experiment'], ['Sample ID', 'sample_01'] ];
+    const pages = [ body, [['Kit', `${kit[0]} (${kit[1]})`], ['Barcoding', st.kit === 'nbd' ? 'On: barcodes NB01-24' : 'No barcodes in this kit']], [['Run limit', '72 hours (default)'], ['Minimum read length', '200 bp'], ['Pore scan', 'every 1.5 hours']],
+      [['Basecalling', 'On: high accuracy (HAC) or super-accurate (SUP), 400 bps'], ['Modified bases', 'optional: 5mC / 5hmC, 6mA'], ['Barcoding', st.kit === 'nbd' ? 'Split the reads by barcode' : 'Off']],
+      [['Raw signal', 'POD5 (keep it to basecall again later)'], ['Basecalled reads', 'FASTQ and/or BAM, a new file every hour'], ['Read filter', 'minimum Q score, pass / fail folders']],
+      [['Flow cell', 'FBH12345, 1420 pores at the check'], ['Kit', kit[1]], ['Ready', 'Start']] ][t];
+    main = `<h3>Start sequencing</h3><div class="mktabs">${tabs.map((x, k) => `<span class="${k === t ? 'on' : k < t ? 'done' : ''}">${x}</span>`).join('')}</div><table class="mktab">${pages.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>${t === 5 ? '<div class="mkstart">Start</div>' : ''}`; }
+  else { const a = st.adv, seqd = k => { const h = hsh(k*7 + ((a/6) | 0)*13) % 100; return PORES[k] === 0 ? '#3d5a80' : h < 62 ? '#7ddc86' : h < 90 ? '#1c8a3b' : h < 96 ? '#e9a23b' : '#3d5a80'; };
+    let d = '', x = 0; for (let k = 0; k < 64; k++){ const lv = [42, 18, 55, 27, 48, 12, 36, 52][(k + a) % 8] + (hsh(k + a) % 5); d += `${k ? 'L' : 'M'}${x} ${70 - lv}L${x + 5} ${70 - lv}`; x += 5; }
+    const read = Array.from({ length: Math.min(a, 34) }, (_, k) => BASES[(a - k + 20) % 4]).reverse().join('');
+    main = `<h3>Sequencing <span class="ok">&#9679; running</span></h3><div class="mkrun"><div>${grid(seqd)}<div class="mklegend"><i style="background:#7ddc86"></i>sequencing <i style="background:#1c8a3b"></i>pore available <i style="background:#e9a23b"></i>adapter <i style="background:#3d5a80"></i>unavailable</div></div>`
+      + `<div><svg class="mktrace" viewBox="0 0 320 76"><path d="${d}" fill="none" stroke="#8af0ae" stroke-width="1.6"/></svg><small>current through one channel (pA) against time: sampled about 5000 times a second, about 400 bases a second</small><div class="mkread">${st.kit === 'nbd' ? '<em>barcode03</em> ' : ''}${read || '&nbsp;'}</div><small>basecalled live (Dorado) from that trace${st.kit === 'nbd' ? ', sorted by barcode' : ''}; base modifications can be called from the same signal</small></div></div>`
+      + `<div class="mkstats"><span><b>${(a*37).toLocaleString('en-US')}</b>reads</span><span><b>${(a*0.31).toFixed(1)} Mb</b>bases (example numbers)</span><span><b>POD5 + FASTQ / BAM</b>written every hour</span></div><p class="mknote">A pore scan first picks the best of the four wells in each channel (repeated every 1.5 hours). Reads appear within minutes.</p>`; }
+  const cur = st.busy ? Math.max(0, i - 1) : Math.min(i, 9);
+  const steps = STEPS.map((k, n) => `<li class="${n < i && !(st.busy && n === i - 1) ? 'done' : ''}${n === cur ? ' cur' : ''}"><b>${NAMES[k]}</b>${n === cur ? `<p>${NOTES[k]}</p>` : ''}</li>`).join('');
+  const rec = cur === 4 || cur === 6 ? `<table class="mktab rec"><caption>Priming mix (per flow cell)</caption><tr><th>Flow Cell Flush (FCF)</th><td>1170 uL</td></tr><tr><th>BSA, 50 mg/mL</th><td>5 uL</td></tr><tr><th>Flow Cell Tether (FCT)</th><td>30 uL</td></tr><tr><th>Total</th><td>1205 uL (800 + 200 used)</td></tr></table>`
+    : cur === 5 || cur === 7 ? `<table class="mktab rec"><caption>Library mix (per flow cell)</caption><tr><th>Sequencing Buffer (SB)</th><td>37.5 uL</td></tr><tr><th>Library Beads (LIB), mixed right before use</th><td>25.5 uL</td></tr><tr><th>DNA library${st.kit === 'nbd' ? ' (barcoded pool)' : ''}</th><td>12 uL</td></tr><tr><th>Total</th><td>75 uL</td></tr></table>` : '';
+  return `<div class="mkwin"><div class="mkbarT"><i></i><i></i><i></i><span>MinKNOW</span><em>schematic of the screens, not a screenshot</em></div><div class="mkbody"><nav>${nav.map((n, k) => `<span class="${k === navOn ? 'on' : ''}">${n}</span>`).join('')}${pos}</nav><section>${main}</section></div></div>`
+    + `<div class="mkproto"><h3>At the bench <small>kit: ${kit[0]} (${kit[1]}), ${kit[2]}</small></h3><ol>${steps}</ol>${rec}</div>`;
+}
+let mkEl = null, mkLast = '';
+function syncPanel(st){ if (!mkEl){ const stage = document.querySelector('.stage'); if (!stage) return; mkEl = document.createElement('div'); mkEl.id = 'mk'; mkEl.className = 'belowfold'; (document.getElementById('readout') || stage).insertAdjacentElement('afterend', mkEl); }
+  const h = panelHTML(st); if (h !== mkLast){ mkLast = h; mkEl.innerHTML = h; } }
 
 /* ---------- behaviour: the loading protocol, step by step ---------- */
 let ui;
 function anim(st, secs, step, then){ st.busy = true; let t = 0; ui.animate(dt => { t += dt; const u = Math.min(1, t/secs); step(u); if (u >= 1){ st.busy = false; if (then) then(); return false; } return true; }); }
-const pipAt = (st, x, y, col, lcol) => { st.pip = { x, y, in: 0, liq: 1, col, lcol, drop: 0 }; };
+function chainRun(st, stages, then){ let k = 0; const next = () => { if (k >= stages.length){ if (then) then(); return; } const [secs, fn] = stages[k++]; anim(st, secs, fn, next); }; next(); }
+const hop = (a, b, u, h = 14) => { const e = ease(c01(u)); return [a[0] + (b[0] - a[0])*e, a[1] + (b[1] - a[1])*e, a[2] + (b[2] - a[2])*e + h*Math.sin(Math.PI*e)]; };
+const setP = (st, p) => { st.pip.x = p[0]; st.pip.y = p[1]; st.pip.z = p[2]; };
+const tubeTop = k => [TB[k][0], TB[k][1], 17], tubeIn = k => [TB[k][0], TB[k][1], 4];
+const portHover = uv => add(wPt(uv), [0, 0, 11]), portIn = uv => add(wPt(uv), [0, 0, -1.2]), spotAbove = () => add(wPt(SPU), [0, 0, 3.4]);
+const newPip = (st, kind, lcol, at3, tag) => { st.pip = { kind, lcol, liq: 0, plg: 0, drop: 0, dropDz: 0, at: null, tag, x: at3[0], y: at3[1], z: at3[2] }; };
+// one transfer from a tube: down into it, plunger up as the liquid comes, lift out
+const aspirate = (st, key, liq, fromLvl, secs = 2.4) => [secs, u => { const p = st.pip; p.at = null; setP(st, lerp(tubeTop(key), tubeIn(key), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); p.plg = u < .3 ? ease(c01(u/.25)) : 1 - a; p.liq = liq[0] + (liq[1] - liq[0])*a; fromLvl(a); }];
+const carry = (st, from, to, secs = 1.5, h = 14) => [secs, u => { st.pip.at = null; setP(st, hop(from, to, u, h)); }];
+function turnOver(st){ if (st.busy) return ui.flash('One moment'); if (st.ins > 0) return ui.flash('It is in the device now: Reset to take it out and look underneath');
+  const a = st.phi, b = a > Math.PI/2 ? 0 : Math.PI; ui.flash(b ? 'Underside: the heat pad and connector pins press onto the device; the grip sits under the waste channel' : 'Top: ports, sensor array and waste channel under the clear lid', 4200);
+  anim(st, 1.3, u => { st.phi = a + (b - a)*ease(u); }); }
 function doStep(st, k){ const i = STEPS.indexOf(k); if (st.busy) return ui.flash('One moment'); if (st.i > i) return ui.flash(NAMES[k] + ' is already done'); if (st.i < i) return ui.flash('First: ' + NAMES[STEPS[st.i]]);
-  ui.flash(NOTES[k], 5200); st.i = i + 1;
-  if (k === 'check') return anim(st, 1.6, u => { st.checkU = u; });
-  if (k === 'open') return anim(st, 1.2, u => { st.ppCover = ease(u); });
-  if (k === 'draw'){ pipAt(st, PP[0], PP[1], '#4aa3ff', '#cfe6ff'); st.pip.liq = 0; return anim(st, 2.4, u => { st.pip.in = ease(c01(u/.3)); st.pip.liq = .25*ease(c01((u - .35)/.4)); st.bubble = 1 - ease(c01((u - .35)/.4)); if (u > .8) st.pip.in = 1 - ease((u - .8)/.2); }, () => { st.pip = null; }); }
-  if (k === 'prime1'){ pipAt(st, PP[0], PP[1], '#4aa3ff', '#cfe6ff'); return anim(st, 3, u => { st.pip.in = u < .8 ? ease(c01(u/.3)) : 1 - ease((u - .8)/.2); st.pip.liq = 1 - ease(c01((u - .3)/.45)); st.primeLvl = 1 - .66*ease(c01((u - .3)/.45)); }, () => { st.pip = null; ui.flash('Wait 5 minutes while the tether coats the membrane', 2600); }); }
-  if (k === 'libmix') return anim(st, 1.8, u => { st.libLvl = .3 + .7*ease(u); if (u > .9) st.libMixed = true; });
-  if (k === 'prime2'){ return anim(st, 1.2, u => { st.spCover = ease(u); }, () => { pipAt(st, PP[0], PP[1], '#4aa3ff', '#cfe6ff'); st.pip.liq = .35; anim(st, 2.2, u => { st.pip.in = u < .8 ? ease(c01(u/.3)) : 1 - ease((u - .8)/.2); st.pip.liq = .35*(1 - ease(c01((u - .3)/.45))); st.primeLvl = Math.max(0, .34 - .17*ease(c01((u - .3)/.45))); }, () => { st.pip = null; }); }); }
-  if (k === 'load'){ pipAt(st, SP[0], SP[1], '#e0409a', '#f3a6bb'); return anim(st, 5, u => { st.pip.in = u < .9 ? ease(c01(u/.2)) : 1 - ease((u - .9)/.1); const ph = c01((u - .2)/.65); st.pip.liq = 1 - ph; st.libLvl = 1 - ph; st.pip.drop = (ph*6) % 1; }, () => { st.pip = null; }); }
-  if (k === 'close') return anim(st, 2.4, u => { st.spCover = 1 - ease(c01(u/.4)); st.ppCover = 1 - ease(c01((u - .3)/.4)); st.shield = ease(c01((u - .5)/.5)); });
-  if (k === 'run'){ st.running = true; ui.animate(dt => { st.t = (st.t || 0) + dt; if (st.t > .18){ st.t = 0; st.adv++; } return st.running; }); }
+  if (st.phi > .01) return ui.flash('Turn the flow cell face up first');
+  /* on a wide screen the note is in the panel beside the figure, so the pop-up over the figure is only the step's name */
+  const wide = innerWidth >= 1280; ui.flash(wide ? NAMES[k] : NOTES[k], wide ? 1800 : 9000); st.i = i + 1; const PM = ['prime'], P1 = 'P1000', P2 = 'P200';
+  if (k === 'insert') return chainRun(st, [[4.2, u => { st.ins = u; }], [.9, u => { st.press = Math.sin(Math.PI*u); }]], () => { st.press = 0; });
+  if (k === 'check') return anim(st, 6, u => { st.checkU = u; });
+  if (k === 'open') return anim(st, 1.6, u => { st.ppCover = ease(u); });
+  if (k === 'draw'){ newPip(st, P1, STORE, add(portHover(PPU), [0, 0, 16]), 'P1000 SET TO 200 uL'); const hov = portHover(PPU), inn = portIn(PPU);
+    return chainRun(st, [[1.3, u => { setP(st, lerp(add(hov, [0, 0, 16]), hov, ease(u))); }], [1.2, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+      [4.2, u => { const a = ease(u); st.pip.tag = 'TURN THE DIAL: ' + Math.round(200 + 25*a) + ' uL'; st.pip.liq = .09*a; st.bubble = 1 - a; }],
+      [1, u => { st.pip.tag = '25 uL DRAWN BACK: STOP'; }], [1.2, u => { setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }]], () => { st.pip = null; st.bubble = 0; }); }
+  if (k === 'prime1'){ newPip(st, P1, PMIX, tubeTop('prime'), 'P1000: 800 uL PRIMING MIX'); const hov = portHover(PPU), inn = portIn(PPU);
+    return chainRun(st, [aspirate(st, 'prime', [0, .8], a => { st.primeLvl = 1 - .66*a; }), carry(st, tubeTop('prime'), hov, 1.8, 16), [1.1, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+      [7, u => { const a = ease(u); st.pip.tag = 'SLOWLY, TO THE FIRST STOP'; st.pip.plg = a; st.pip.liq = .8 - .77*a; st.front = a; st.serp = .04 + .46*a; }],
+      [1.2, u => { setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }]], () => { st.pip = null; ui.flash('Wait 5 minutes. Meanwhile, make the library mix', 4200); }); }
+  if (k === 'libmix'){ const m = st.tb, xfer = (key, part, liq, from, tag) => [ [.01, () => { st.pip.tag = tag; st.pip.lcol = { sb: SBC, lib: BEADC, dna: DNAC }[key]; }], aspirate(st, key, [0, liq], a => { m[key] = 1 - from*a; }, 1.6), carry(st, tubeTop(key), tubeTop('mix'), .9, 6),
+        [1.4, u => { setP(st, lerp(tubeTop('mix'), tubeIn('mix'), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); st.pip.plg = a; st.pip.liq = liq*(1 - a); m.mix = 1; m[part] = a; }], [.3, u => { st.pip.plg = 1 - u; }] ];
+    newPip(st, P2, SBC, tubeTop('lib'), 'MIX THE BEADS FIRST');
+    return chainRun(st, [[1.2, u => { st.shake = 1.1*Math.sin(u*Math.PI*10)*(1 - u); }], ...xfer('sb', 'mixSB', .55, .4, '37.5 uL SEQUENCING BUFFER'), carry(st, tubeTop('mix'), tubeTop('lib'), .7, 5), ...xfer('lib', 'mixLIB', .4, .5, '25.5 uL LIBRARY BEADS'),
+      carry(st, tubeTop('mix'), tubeTop('dna'), .7, 5), ...xfer('dna', 'mixDNA', .18, 1, '12 uL DNA LIBRARY'),
+      [3.8, u => { st.pip.tag = 'MIX GENTLY BY PIPETTING'; st.pip.lcol = LIBC; const d = ease(c01(u/.12)) - ease(c01((u - .9)/.1)), w = .5 - .5*Math.cos(u*Math.PI*8); setP(st, lerp(tubeTop('mix'), tubeIn('mix'), d)); st.pip.liq = d > .9 ? .7*w : 0; st.pip.plg = 1 - w; m.mix = 1 - .35*(d > .9 ? w : 0); st.mixed = ease(u); }]], () => { st.pip = null; st.shake = 0; st.mixed = 1; m.mix = 1; }); }
+  if (k === 'prime2'){ const hov = portHover(PPU), inn = portIn(PPU);
+    return chainRun(st, [[1.6, u => { st.spCover = ease(u); }], [.01, () => { newPip(st, P1, PMIX, tubeTop('prime'), 'P1000: 200 uL PRIMING MIX'); }], aspirate(st, 'prime', [0, .3], a => { st.primeLvl = .34 - .17*a; }), carry(st, tubeTop('prime'), hov, 1.8, 16),
+      [1.1, u => { st.pip.at = 'pp'; st.pip.tag = 'PRIMING PORT, NOT SpotON'; setP(st, lerp(hov, inn, ease(u))); }],
+      [5, u => { const a = ease(u); st.pip.plg = a; st.pip.liq = .3 - .28*a; st.shim = u; st.dome = Math.sin(Math.PI*c01(u*1.15)); st.domeCol = PMIX; st.serp = .5 + .13*a; }],
+      [1.2, u => { st.shim = 0; st.dome = 0; setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }]], () => { st.pip = null; }); }
+  if (k === 'load'){ newPip(st, P2, LIBC, tubeTop('mix'), 'MIX AGAIN JUST BEFORE LOADING'); const sp = spotAbove(), N = 8, m = st.tb;
+    return chainRun(st, [[2.4, u => { const d = ease(c01(u/.15)) - ease(c01((u - .92)/.08)), w = .5 - .5*Math.cos(u*Math.PI*6); setP(st, lerp(tubeTop('mix'), tubeIn('mix'), d)); st.pip.liq = d > .9 ? .6*w : st.pip.liq; st.pip.plg = 1 - w; }],
+      aspirate(st, 'mix', [0, .62], a => { m.mix = 1 - a; }, 2), carry(st, tubeTop('mix'), add(sp, [0, 0, 8]), 2, 16), [1, u => { st.pip.at = 'sp'; setP(st, lerp(add(sp, [0, 0, 8]), sp, ease(u))); }],
+      [N*1.5, u => { const p = st.pip, x = Math.min(N - .001, u*N), n = Math.floor(x), w = x - n; p.tag = `DROP ${n + 1} OF ABOUT ${N}: WAIT FOR IT TO GO IN`;
+        p.drop = w < .42 ? ease(w/.42) : w < .56 ? 1 : 0; p.dropDz = w < .42 ? 0 : 1.9*c01((w - .42)/.14); p.plg = (n + c01(w/.42))/N; p.liq = .62*(1 - (n + c01(w/.42))/N);
+        st.domeCol = LIBC; st.dome = w < .56 ? 0 : w < .7 ? c01((w - .56)/.06) : 1 - ease((w - .7)/.3); st.pulse = w < .7 ? 0 : (w - .7)/.3; st.libOn = (n + (w < .7 ? 0 : ease((w - .7)/.3)))/N; st.serp = .63 + .07*st.libOn; }],
+      [1.2, u => { st.pulse = 0; st.dome = 0; st.pip.drop = 0; st.pip.tag = '75 uL LOADED'; setP(st, lerp(sp, add(sp, [0, 0, 22]), ease(u))); }]], () => { st.pip = null; st.libOn = 1; }); }
+  if (k === 'close') return chainRun(st, [[1.5, u => { st.spCover = 1 - ease(u); }], [1.4, u => { st.ppCover = 1 - ease(u); }], [2.6, u => { st.shield = u; }], [3, u => { st.lid = 1 - ease(u); }]]);
+  if (k === 'run') return anim(st, 6, u => { st.wiz = .01 + 5.98*u; }, () => { st.wiz = 0; st.running = true; ui.animate(dt => { st.t = (st.t || 0) + dt; if (st.t > .18){ st.t = 0; st.adv++; } return st.running; }); });
 }
+const START = () => ({ i:0, ins:0, press:0, pip:null, ppCover:0, spCover:0, bubble:1, front:0, primeLvl:1, tb:{ sb:1, lib:1, dna:1, mix:0, mixSB:0, mixLIB:0, mixDNA:0 }, mixed:0, shake:0, shield:0, lid:1, running:false, adv:0, checkU:0, phi:0, serp:.04, libOn:0, dome:0, domeCol:PMIX, pulse:0, shim:0, wiz:0 });
 ui = mountFigure({
-  fig:'35', turn:'full', title:'Nanopore flow cell: priming, loading, reading', size:[BX, BY, 60], palette:'mint',
-  state:{ i:0, busy:false, pip:null, ppCover:0, spCover:0, bubble:1, primeLvl:1, libLvl:.3, libMixed:false, shield:0, running:false, adv:0, checkU:0 },
+  fig:'35', turn:'full', title:'Nanopore flow cell: into the MinION, check, prime, load, read', size:[BX, BY, 78], palette:'mint',
+  state:{ busy:false, kit:'lsk', ...START() },
   scene,
-  buttons:[ ...STEPS.map(k => ({ label: NAMES[k], onClick: st => doStep(st, k) })),
-    { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, { i:0, pip:null, ppCover:0, spCover:0, bubble:1, primeLvl:1, libLvl:.3, libMixed:false, shield:0, running:false, adv:0 }); } },
+  buttons:[ { label:'Turn over', onClick: st => turnOver(st) }, ...STEPS.map(k => ({ label: NAMES[k], onClick: st => doStep(st, k) })),
+    { label:'Switch kit', onClick: st => { st.kit = st.kit === 'lsk' ? 'nbd' : 'lsk'; ui.flash(KITS[st.kit][0] + ' (' + KITS[st.kit][1] + '): ' + KITS[st.kit][2] + '. Priming and loading are the same for both', 4200); } },
+    { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, START()); } },
     { label:'Next: devices', onClick: () => { location.href = 'devices.html'; } }, { label:'Nanopore prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'Step', value: `${st.i}/9` }, { label:'Pores', small:true, value: done(st, 'check') ? 1420 : '-' }, { label:'Bases read', small:true, value: st.running ? st.adv : '-' } ],
-  params:(st, q) => { if (q.has('i')){ st.i = +q.get('i'); const i = st.i; st.bubble = i > 2 ? 0 : 1; st.ppCover = i > 1 && i < 8 ? 1 : 0; st.spCover = i > 5 && i < 8 ? 1 : 0; st.primeLvl = i > 5 ? .17 : i > 3 ? .34 : 1; st.libMixed = i > 4; st.libLvl = i > 6 ? 0 : i > 4 ? 1 : .3; st.shield = i >= 8 ? 1 : 0; if (i >= 9){ st.running = true; st.adv = +(q.get('adv') || 12); } } },
+  stats: st => [ { label:'Step', value: `${st.i}/10` }, { label:'Pores', small:true, value: done(st, 'check') ? 1420 : '-' }, { label:'Bases read', small:true, value: st.running ? st.adv : '-' } ],
+  params:(st, q) => { if (q.has('flip')) st.phi = Math.PI*(+q.get('flip')); if (q.has('kit')) st.kit = q.get('kit');
+    if (q.has('i')){ st.i = +q.get('i'); const i = st.i, m = st.tb; st.ins = i > 0 ? 1 : 0; st.checkU = i > 1 ? 1 : 0; st.ppCover = i > 2 && i < 9 ? 1 : 0; st.bubble = i > 3 ? 0 : 1; st.front = i > 4 ? 1 : 0; st.primeLvl = i > 6 ? .17 : i > 4 ? .34 : 1;
+      if (i > 5){ m.sb = .6; m.lib = .5; m.dna = 0; m.mix = 1; m.mixSB = m.mixLIB = m.mixDNA = 1; st.mixed = 1; } st.spCover = i > 6 && i < 9 ? 1 : 0; st.serp = i > 7 ? .7 : i > 6 ? .63 : i > 4 ? .5 : .04; st.libOn = i > 7 ? 1 : 0; if (i > 7) m.mix = 0;
+      st.shield = i > 8 ? 1 : 0; st.lid = i > 8 ? 0 : 1; if (q.has('u')){ const u = +q.get('u'); if (i === 1) st.checkU = u; if (i === 9) st.wiz = u*5.9; if (i === 0) st.ins = u; }
+      if (i >= 10){ st.running = true; st.adv = +(q.get('adv') || 12); } } },
 });
 xrMount(() => ui, () => '', { labelsOnly:true });
 </script>
-<style>.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
+<style>.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}
+#mk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;margin:18px 0 6px;font-family:ui-monospace,Menlo,monospace;align-items:start}
+@media (max-width:820px){#mk{grid-template-columns:1fr}}
+@media (min-width:1280px){#mk{position:fixed;right:16px;top:14px;width:min(470px,35vw);max-height:calc(100vh - 28px);overflow:auto;grid-template-columns:1fr;gap:12px;margin:0;z-index:5}.mkbody{grid-template-columns:118px minmax(0,1fr)}.mkbody section{min-height:0}.mktiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mktile{padding:9px 6px}.mkrun{grid-template-columns:1fr}}
+.mkwin{background:#0e2431;color:#dbe9ee;border:2px solid #1b1918;border-radius:12px;overflow:hidden;font-size:12px}
+.mkbarT{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0a1a24;border-bottom:1px solid #1f3a4a}.mkbarT i{width:9px;height:9px;border-radius:50%;background:#35505f}.mkbarT span{font-weight:800;letter-spacing:.06em;margin-left:6px;color:#8af0ae}.mkbarT em{margin-left:auto;font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#7f9aa6}
+.mkbody{display:grid;grid-template-columns:150px minmax(0,1fr)}.mkbody nav{background:#0a1e2a;padding:10px 8px;display:flex;flex-direction:column;gap:3px;border-right:1px solid #1f3a4a}.mkbody nav span{padding:5px 8px;border-radius:6px;color:#8fa9b5}.mkbody nav span.on{background:#17384a;color:#fff}
+.mkpos{margin-top:10px;padding:8px;border:1px solid #2a4c5e;border-radius:8px;display:flex;flex-direction:column;gap:3px}.mkpos b{color:#fff}.mkpos span{padding:0!important;font-size:11px}.mkpos .st{color:#f2c14e!important}.mkpos .st.checked,.mkpos .st.run{color:#8af0ae!important}
+.mkbody section{padding:12px 14px;min-height:300px}.mkbody h3{margin:0 0 10px;font-size:14px;color:#fff}.mkbody h3 .ok{font-size:11px;color:#8af0ae;margin-left:8px}
+.mktiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mktile{border:1px solid #2a4c5e;border-radius:8px;padding:16px 6px;text-align:center;color:#9fb9c4}.mktile.hot{border-color:#8af0ae;color:#fff;background:#12384a;box-shadow:0 0 0 2px #8af0ae55}
+.mknote{color:#a9c1cb;line-height:1.5;margin:10px 0 0}.mknote b{color:#fff}
+.mkfc{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0 10px}.mkfcbody{width:150px;height:44px;border-radius:7px;background:#1b1918;border:1px solid #4b6674;position:relative}.mkfcbody i{position:absolute;left:14px;top:13px;width:26px;height:18px;background:#cdb057;border-radius:2px}.mkfcbody b{position:absolute;right:12px;top:9px;width:44px;height:26px;border:3px solid #35505f;border-left-width:8px;border-radius:4px}
+.mkbar{width:150px;height:7px;border-radius:4px;background:#1f3a4a;overflow:hidden}.mkbar span{display:block;height:100%;background:#8af0ae}
+.mkgrid{width:100%;max-width:430px;display:block;background:#0a1a24;border-radius:6px}.mklegend{font-size:10.5px;color:#a9c1cb;margin-top:6px}.mklegend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
+.mkres{display:flex;align-items:center;gap:12px;margin-bottom:10px}.mkres b{font-size:34px;color:#8af0ae}.mkres small{color:#a9c1cb}
+.mktabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}.mktabs span{padding:4px 8px;border-radius:999px;border:1px solid #2a4c5e;color:#8fa9b5;font-size:11px}.mktabs span.on{background:#8af0ae;color:#0a1a24;border-color:#8af0ae;font-weight:800}.mktabs span.done{color:#8af0ae}
+.mktab{border-collapse:collapse;width:100%}.mktab th,.mktab td{text-align:left;padding:6px 8px;border-bottom:1px solid #1f3a4a;font-weight:400;vertical-align:top}.mktab th{color:#8fa9b5;width:38%}
+.mkstart{margin-top:12px;display:inline-block;padding:7px 22px;border-radius:999px;background:#8af0ae;color:#0a1a24;font-weight:800}
+.mkrun{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.mktrace{width:100%;background:#0a1a24;border-radius:6px;display:block}.mkrun small{color:#a9c1cb;display:block;margin:4px 0 8px;line-height:1.4}
+.mkread{font-size:13px;letter-spacing:.08em;color:#fff;background:#0a1a24;border-radius:6px;padding:6px 8px;overflow:hidden;white-space:nowrap}.mkread em{font-style:normal;color:#f2c14e}
+.mkstats{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.mkstats span{display:flex;flex-direction:column;color:#a9c1cb;font-size:11px}.mkstats b{color:#fff;font-size:13px}
+.mkproto{border:2px solid #1b1918;border-radius:12px;padding:12px 14px;background:#fbfaf3;font-size:12px}.mkproto h3{margin:0 0 8px;font-size:14px}.mkproto h3 small{display:block;font-weight:400;color:#6f6a63;font-size:11px;margin-top:3px}
+.mkproto ol{margin:0;padding-left:22px}.mkproto li{padding:3px 0;color:#6f6a63}.mkproto li.done{color:#2f9e48}.mkproto li.done b::after{content:" \2713"}.mkproto li.cur{color:#1b1918}.mkproto li.cur b{background:#f4b829;padding:1px 6px;border-radius:999px}.mkproto li p{margin:5px 0 4px;line-height:1.5}
+.mkproto .mktab{margin-top:10px}.mkproto .mktab caption{text-align:left;font-weight:800;padding-bottom:4px}.mkproto .mktab th,.mkproto .mktab td{border-bottom:1px solid #e4dfd0}.mkproto .mktab th{color:#3d3935;width:auto}
+</style>
 <script>document.querySelector('header h1').insertAdjacentHTML('afterend','<span class="draft">Draft: in progress, not yet checked</span>');</script>
 <style>@media (max-width:560px),(pointer:coarse){#art{filter:none!important}.ctl:has(#wb){display:none!important}}</style><style>@media (max-width:560px){html body .kpad{width:100%;box-sizing:border-box;justify-content:space-between;gap:10px;margin:10px 0 0;padding:0;border:0;background:none;box-shadow:none}
 html body .kpad .dp{display:flex;gap:8px}html body .kpad .hub{display:none}
@@ -844,9 +1140,11 @@ html body .kpad .go{width:auto;height:42px;padding:0 26px;border-radius:999px;fl
 html body .kpad .go small{display:none}html body .kpad .go.down{transform:translateY(2px);box-shadow:0 1px 0 var(--ink),inset 0 -2px 0 rgba(0,0,0,.18)}}</style>
 <script>requestAnimationFrame(() => { const o = { "◀": 0, "▲": 1, "▼": 2, "▶": 3 }; for (const k of document.querySelectorAll(".kpad .k")) k.style.order = o[k.textContent] ?? 0; });</script><style>@media (max-width:560px){.vset{margin:8px 0 2px!important}}</style><script>requestAnimationFrame(() => { const v = document.querySelector(".vset"), s = document.getElementById("stats"), z = document.querySelector(".zwrap"); if (!v) return; if (z && z.parentNode === v.parentNode){ const kp = document.querySelector(".kpad"); if (kp && innerWidth <= 560){ z.after(kp); kp.after(v); } else z.after(v); } else if (s && s.parentNode) s.parentNode.insertBefore(v, s); });</script><script>(() => { const fit = () => { const fig = document.getElementById("fig"); if (!fig) return;
   fig.style.maxHeight = ""; if (innerWidth <= 560) return;
-  const extra = document.documentElement.scrollHeight - fig.clientHeight, room = innerHeight - extra - 12;
+  /* blocks marked .belowfold (long panels under the figure) may run off the screen; the figure is not shrunk for them */
+  const below = [...document.querySelectorAll(".belowfold")].reduce((h, e) => h + (getComputedStyle(e).position === "fixed" ? 0 : e.offsetHeight + 24), 0);
+  const extra = document.documentElement.scrollHeight - fig.clientHeight - below, room = innerHeight - extra - 12;
   if (room < fig.clientHeight) fig.style.maxHeight = Math.max(320, room) + "px"; };
-  addEventListener("load", () => requestAnimationFrame(fit)); addEventListener("resize", fit); setTimeout(fit, 400); })();</script><style>.zwrap{position:relative}.zwrap.on{overflow:hidden}@media (min-width:561px){.zwrap.on{overflow:visible}html.zoomed,html.zoomed body{overflow:hidden}}.zwrap #fig{transform-origin:0 0}
+  addEventListener("load", () => requestAnimationFrame(fit)); addEventListener("resize", fit); setTimeout(fit, 400); })();</script><style>.zwrap{position:relative}.zwrap.on{overflow:hidden}html.zooming #art{filter:none!important}.zwrap #fig{transform-origin:0 0}
 .zchip{position:absolute;right:2px;bottom:6px;display:flex;align-items:center;gap:2px;font:600 11px ui-monospace,Menlo,monospace;
  background:rgba(242,239,231,.88);border:1px solid rgba(35,30,22,.25);border-radius:999px;padding:2px;z-index:3;user-select:none}
 .zchip button{all:unset;cursor:pointer;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;color:#231e16}
@@ -856,12 +1154,12 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
   const chip = document.createElement("div"); chip.className = "zchip";
   chip.innerHTML = '<button class="zm" aria-label="Zoom out">−</button><button class="zp" aria-label="Reset zoom">100%</button><button class="zi" aria-label="Zoom in">+</button>';
   wrap.appendChild(chip);
-  let s = 1, tx = 0, ty = 0;
+  let s = 1, tx = 0, ty = 0, grainT = 0;
   const box = () => ({ w: fig.clientWidth, h: fig.clientHeight });
   const apply = () => { const { w, h } = box(); s = Math.min(5, Math.max(1, s));
     if (s <= 1.001){ s = 1; tx = ty = 0; } else { tx = Math.min(0, Math.max(w - w*s, tx)); ty = Math.min(0, Math.max(h - h*s, ty)); }
     fig.style.transform = s === 1 ? "" : `translate(${tx}px,${ty}px) scale(${s})`; wrap.classList.toggle("on", s > 1); document.documentElement.classList.toggle("zoomed", s > 1);   /* desktop: nothing is cut off, the page just does not scroll while zoomed */
-    chip.querySelector(".zp").textContent = Math.round(s*100) + "%"; grain(); };
+    chip.querySelector(".zp").textContent = Math.round(s*100) + "%"; clearTimeout(grainT); grainT = setTimeout(grain, 240); };
   // the paper grain is noise in drawing units: zoomed, it would blow up into blotches, so its frequency rises with the
   // zoom and it stays the same fine grain on screen (the filter is rebuilt on resize, so this re-applies then too)
   const grain = () => { const fl = document.getElementById("hand"); if (!fl) return;
@@ -870,14 +1168,21 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
     if (!g.dataset.f0) g.dataset.f0 = g.getAttribute("baseFrequency");
     const v = (parseFloat(g.dataset.f0) * s).toFixed(4); if (g.getAttribute("baseFrequency") !== v) g.setAttribute("baseFrequency", v); };
   const fd = document.getElementById("fdefs"); if (fd) new MutationObserver(() => grain()).observe(fd, { childList: true, subtree: true });
+  /* while the zoom is changing the paper filter is switched off (it is the slow part) and comes back when it settles */
+  let busyT = 0; const busy = () => { document.documentElement.classList.add("zooming"); clearTimeout(busyT); busyT = setTimeout(() => document.documentElement.classList.remove("zooming"), 220); };
+  /* buttons glide to the new zoom instead of jumping */
+  let glide = 0; const glideTo = (k, px, py) => { const from = s, to = Math.min(5, Math.max(1, s*k)), t0 = performance.now(), id = ++glide; busy();
+    const stepZ = now => { if (id !== glide) return; const u = Math.min(1, (now - t0)/160), e2 = u*(2 - u); busy(); zoomAt((from + (to - from)*e2)/s, px, py); if (u < 1) requestAnimationFrame(stepZ); }; requestAnimationFrame(stepZ); };
   const zoomAt = (k, px, py) => { const s2 = Math.min(5, Math.max(1, s*k)); tx = px - (px - tx)*s2/s; ty = py - (py - ty)*s2/s; s = s2; apply(); };
   const local = e => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   wrap.addEventListener("wheel", e => {
-    if (e.ctrlKey || e.metaKey){ e.preventDefault(); const [x, y] = local(e); zoomAt(Math.exp(-Math.max(-50, Math.min(50, e.deltaY))*.006), x, y);   /* a wheel notch ~1.35x, a pinch stays smooth */ }
-    else if (s > 1){ e.preventDefault(); tx -= e.deltaX; ty -= e.deltaY; apply(); } }, { passive: false });
+    /* the wheel zooms at the pointer (a notch ~1.35x, a pinch stays smooth); with Shift, or swiping sideways, it pans */
+    if (e.shiftKey || (s > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY))){ if (s > 1){ e.preventDefault(); tx -= e.deltaX || e.deltaY; ty -= e.deltaX ? e.deltaY : 0; apply(); } return; }
+    if (s <= 1 && e.deltaY > 0) return;   /* fully zoomed out: let the page scroll */
+    e.preventDefault(); const [x, y] = local(e); busy(); zoomAt(Math.exp(-Math.max(-50, Math.min(50, e.deltaY))*.006), x, y); }, { passive: false });
   const center = () => { const { w, h } = box(); return [w/2, h/2]; };
-  chip.querySelector(".zi").onclick = () => zoomAt(1.5, ...center());
-  chip.querySelector(".zm").onclick = () => zoomAt(1/1.5, ...center());
+  chip.querySelector(".zi").onclick = () => glideTo(1.5, ...center());
+  chip.querySelector(".zm").onclick = () => glideTo(1/1.5, ...center());
   chip.querySelector(".zp").onclick = () => { s = 1; apply(); };
   chip.addEventListener("pointerdown", e => e.stopPropagation());
   // two fingers: pinch to zoom and move to pan; the figure's own one-finger turn waits while they are down

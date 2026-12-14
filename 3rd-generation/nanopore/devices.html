@@ -654,7 +654,7 @@ function mountKeypad(spec){
    PromethION FLO-PRO114M, 2675 channels (widely quoted), warranty minimum 5000 pores (ONT protocol), about six times
    the capacity of a MinION flow cell (ONT). Same pore, same chemistry, same library: the difference is scale and compute.
    The MinION basecalls on the host laptop or GPU; the PromethION 24 has its own GPU compute tower (drawn as one box). */
-const BX = 120, BY = 110, MI = { x0: 60, y0: 70, w: 5.5, l: 12.5, h: 1.3 }, PR = { x0: 10, y0: 8, w: 40, d: 45, h: 44 };
+const BX = 120, BY = 150, MI = { x0: 60, y0: 70, w: 5.5, l: 12.5, h: 1.3 }, PR = { x0: 10, y0: 8, w: 40, d: 45, h: 44 };
 const SHELL = matOf('#d9dde0'), DARK2 = matOf('#3d3935'), LIDM = matOf('#f1ede0'), PCB = matOf('#3f8f5a'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), FCM = matOf('#cfd4d8');
 const mu = w => `style="stroke-width:${w.toFixed(2)}"`, c01 = v => Math.max(0, Math.min(1, v));
 const flat = (x, y, z, str, size, col = INK) => `<text transform="${txM(P(x, y, z), Dv(0,-1,0), Dv(1,0,0))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em">${str}</text>`;
@@ -663,35 +663,62 @@ function sqPrismY(prof, y0, y1, m, w = 1){ const A = prof.map(([x, z]) => [x, y0
   if (vis([0,1,0])) s += shape(B, toneI([0,1,0], m), .6); else if (vis([0,-1,0])) s += shape(A, toneI([0,-1,0], m), .6);
   return s + ink(pd([A[0], B[0], B[3], A[3]]), w*.7) + ink(pd([A[1], B[1], B[2], A[2]]), w*.7) + hullInk([...A, ...B], w + .8); }
 
-/* ---------- MinION Mk1D: a stick with a hinged lid; the flow cell slides in under the lid ---------- */
+/* ---------- MinION Mk1D, drawn from photographs of one: a silver body with rounded long edges, a black lid (wheel logo)
+   hinged at the USB-C end where five status LEDs sit, and a steel clip marked MinION at the other end. The flow cell is
+   set down in the bay and slid under the clip, array end first; the heat pad and pins on its underside meet the device. ---------- */
+const STEELM = { l:'#dfe2e2', m:'#b3b9ba', d:'#80888a' }, LIDK = { l:'#34302d', m:'#262321', d:'#161413' }, FCK = { l:'#3d3936', m:'#2c2927', d:'#1b1918' };
+const MSC = 2.4, MA = [MI.x0 + MI.w/2, MI.y0 + MI.l/2, 2];               // the MinION is drawn MSC times larger than the PromethION beside it, about MA
+const SW = p => [0, 1, 2].map(i => MA[i] + (p[i] - MA[i])*MSC);
+const big = svg => { const a = P(...MA); return `<g class="mk1d" transform="translate(${f(a[0])} ${f(a[1])}) scale(${MSC}) translate(${f(-a[0])} ${f(-a[1])})">${svg}</g>`; };
+const FCW = 3.26, FCLN = 10.6;                                           // the flow cell at this scale (1 unit = 1 cm)
+function miniFlowCell(fx, fy, fz, run){                                  // clip (array) end at fy + FCLN
+  const zt = fz + .6, V = v => fy + FCLN - v*FCLN/110, U = u => fx + u/10; let s = box(fx, fy, fz, fx + FCW, fy + FCLN, zt, FCK, toneI, .7);
+  if (!vis([0,0,1])) return s; const pz = PZ(zt + .02);
+  const serp = [[.55, 7.7], [2.7, 7.7], [2.7, 8.6], [.55, 8.6], [.55, 9.5], [2.7, 9.5], [2.7, 10.4], [.55, 10.4]].map(([u, v]) => [fx + u, V(v*10), zt + .02]);
+  s += `<path d="${pd(serp, false)}" fill="none" stroke="#6f7a80" ${mu(.55)} stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`;
+  s += shape(on(pz, rectUV(U(11.6), V(31.6), U(21.9), V(10.3))), '#aab0b1', .3) + shape(on(pz, rectUV(U(12.6), V(30.5), U(20.9), V(12.5))), run ? '#43c25c' : '#cdb057', .3);   // sensor array
+  s += shape(on(PZ(zt + .1), [[U(12.5), V(28.6)], [U(16.75), V(25.2)], [U(21), V(28.6)], [U(21), V(51)], [U(3.2), V(51)], [U(3.2), V(45.6)], [U(12.5), V(45.6)]]), '#1f1c1b', .4);            // SpotON cover
+  s += shape(on(PZ(zt + .12), rrUV(U(9), V(69.6), U(31.4), V(62.4), .12)), '#1f1c1b', .4) + shape(on(pz, ellUV(U(27.2), V(20.6), .33, .33, 10)), '#fbfaf3', .25) + shape(on(pz, rectUV(U(23.3), V(16.6), U(29.5), V(10.4))), '#e9e5d8', .2);
+  return s; }
 function minion(st, m, k){
-  const M = MI, z0 = 2, z1 = z0 + M.h, items = [], put = (at, svg, box2) => items.push({ at, svg, box: box2 });
-  let s = box(M.x0, M.y0, z0, M.x0 + M.w, M.y0 + M.l, z1, SHELL, toneI, 1.1);
-  s += shape(on(PZ(z1 + .03), rrUV(M.x0 + .5, M.y0 + 1, M.x0 + M.w - .5, M.y0 + 9.5, .4)), '#2b2523', .6);           // the flow cell bay
-  s += flat(M.x0 + M.w/2, M.y0 + 11, z1 + .03, 'MinION Mk1D', 1.1, '#5f6b70');
-  // USB-C lead out of the back end, to the laptop
-  s += box(M.x0 + M.w/2 - .6, M.y0 - 1.2, z0 + .3, M.x0 + M.w/2 + .6, M.y0, z0 + .9, DARK2, toneI, .5);
-  const cord = [[M.x0 + M.w/2, M.y0 - 1.2, z0 + .6], [M.x0 + M.w/2, M.y0 - 6, z0 + .3], [M.x0 + M.w/2 + 6, M.y0 - 12, z0 + .3], [M.x0 + 14, M.y0 - 14, z0 + .3]];
-  s += `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(1.2)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(.7)} stroke-linecap="round" stroke-linejoin="round"/>`;
-  put([M.x0 + M.w/2, M.y0 + M.l/2, z0 + .6], s, [[M.x0, M.y0 - 14, z0], [M.x0 + 14, M.y0 + M.l, z1 + .05]]);
-  // the MinION flow cell, on the bench or in the bay
-  const t = st.fcT, p = [M.x0 + M.w/2 - 1.6 + (1.6 - 0)*0, M.y0 + 1 + 8*(1 - t) + 10*(1 - t)*0, z1 + .05], fx = M.x0 + .9, fy = M.y0 + 1 + 14*(1 - t), fz = z1 + .05 + 3*Math.sin(Math.PI*t)*0;
-  const fcell = box(fx, fy, fz, fx + 3.2, fy + 8.2, fz + .7, FCM, toneI, .7) + shape(on(PZ(fz + .73), rectUV(fx + .8, fy + 2.5, fx + 2.4, fy + 5.5)), st.run ? '#43c25c' : '#7f8ea0', .4) + shape(on(PZ(fz + .73), ellUV(fx + 1.6, fy + 7.2, .35, .35, 8)), '#3d3935', .3);
-  put([fx + 1.6, fy + 4, fz + .4], fcell, [[fx, fy, fz], [fx + 3.2, fy + 8.2, fz + .8]]);
-  // the lid, hinged at the back end (y = y0), opening upward
-  { const a = st.lid*75*Math.PI/180, pr = [[0, 0], [10, 0], [10, .35], [0, .35]].map(([dy, dz]) => [M.y0 + .3 + dy*Math.cos(a) - dz*Math.sin(a), z1 + .1 + dy*Math.sin(a) + dz*Math.cos(a)]);
-    const A = pr.map(([y, z]) => [M.x0 + .2, y, z]), B = pr.map(([y, z]) => [M.x0 + M.w - .2, y, z]);
-    let lid = loft(A, B, n => toneI(n, LIDM)) + (vis([1,0,0]) ? shape(B, toneI([1,0,0], LIDM), .6) : vis([-1,0,0]) ? shape(A, toneI([-1,0,0], LIDM), .6) : '') + hullInk([...A, ...B], 1.1);
-    if (st.lid < .05) lid += flat(M.x0 + M.w/2, M.y0 + 5, z1 + .5, 'OXFORD NANOPORE', .8, '#857d6e');
-    put([M.x0 + M.w/2, M.y0 + 5, z1 + 3], (k > 0 ? `<g opacity="${f(1 - .8*k)}">${lid}</g>` : lid), bbOf([...A, ...B])); }
+  const M = MI, z0 = 2, z1 = z0 + M.h, items = [], put0 = (at, svg, box2) => items.push({ at, svg, box: box2 }), put = (at, svg, box2) => items.push({ at: SW(at), svg: big(svg), box: [SW(box2[0]), SW(box2[1])] }), X = M.x0, Y = M.y0, W = M.w, L = M.l;
+  // body: silver, long edges rounded; the bay is a shallow recess between two rails
+  const prof = [[0, .3], [.12, .1], [.35, 0], [W - .35, 0], [W - .12, .1], [W, .3], [W, M.h - .35], [W - .12, M.h - .12], [W - .4, M.h], [.4, M.h], [.12, M.h - .12], [0, M.h - .35]];
+  const A = prof.map(([x, z]) => [X + x, Y, z0 + z]), B = prof.map(([x, z]) => [X + x, Y + L, z0 + z]);
+  let s = loft(A, B, n => toneI(n, STEELM)) + (vis([0,1,0]) ? shape(B, toneI([0,1,0], STEELM), .6) : vis([0,-1,0]) ? shape(A, toneI([0,-1,0], STEELM), .6) : '') + hullInk([...A, ...B], 1.6);
+  s += shape(on(PZ(z1 + .02), rrUV(X + .75, Y + 1.15, X + W - .75, Y + L - .35, .35)), '#2b2523', .6);
+  // hinge end: two knuckles, the light bar with five LEDs (blue once it has power), the USB-C socket and lead
+  for (const u of [.95, W - 1.75]) s += box(X + u, Y + .25, z1, X + u + .8, Y + .95, z1 + .3, LIDK, toneI, .4);
+  s += box(X + 1.85, Y + .2, z1 - .05, X + W - 1.85, Y + .95, z1 + .12, matOf('#c9ced0'), toneI, .4);
+  for (let i = 0; i < 5; i++) s += shape(on(PZ(z1 + .14), rrUV(X + 2.02 + i*.3, Y + .32, X + 2.22 + i*.3, Y + .82, .09, 3)), '#3d7bff', .25);
+  s += box(X + W/2 - .6, Y - 1.2, z0 + .3, X + W/2 + .6, Y, z0 + .9, DARK2, toneI, .5);
+  put([X + W/2, Y + L/2, z0 + .6], s, [[X, Y - 1.2, z0], [X + W, Y + L, z1 + .05]]);
+  // the flow cell: on the bench beside the device, then over the bay, down, and forward under the clip
+  const t = st.fcT, a1 = ease(c01(t/.55)), a2 = ease(c01((t - .55)/.25)), a3 = ease(c01((t - .8)/.2));
+  const fx = X + W + 2.2 + (X + (W - FCW)/2 - (X + W + 2.2))*a1, fy = Y + 1.2 + .45*a3, fz = z0 + (z1 + 1.6 - z0)*Math.sin(Math.PI/2*a1) - 1.55*a2;
+  put([fx + FCW/2, fy + FCLN/2, fz + .4], miniFlowCell(fx, fy, fz, st.run), [[fx, fy, fz], [fx + FCW, fy + FCLN, fz + .75]]);
+  // the steel clip at the far end: the flow cell's array end goes under it
+  { const cz = z1 + .72; let c = box(X + 1.55, Y + L - 1.55, cz, X + W - 1.55, Y + L - .55, cz + .1, STEELM, toneI, .6) + box(X + 2.2, Y + L - .58, z1, X + W - 2.2, Y + L - .3, cz + .22, LIDK, toneI, .4);
+    c += flat(X + W/2 + .2, Y + L - 1.05, cz + .12, 'MinION', .42, '#3d3935');
+    put([X + W/2, Y + L - 1.5, cz + .5], c, [[X + 1.55, Y + L - 1.55, cz], [X + W - 1.55, Y + L - .3, cz + .25]]); }
+  // the lid: black, hinged at the USB-C end, opening upward; the wheel logo on top
+  { const a = st.lid*100*Math.PI/180, lz = z1 + .95, pr = [[0, 0], [L - 1.05, 0], [L - 1.05, .22], [0, .22]].map(([dy, dz]) => [Y + .6 + dy*Math.cos(a) - dz*Math.sin(a), lz + dy*Math.sin(a) + dz*Math.cos(a)]);
+    const LA = pr.map(([y, z]) => [X + .5, y, z]), LBk = pr.map(([y, z]) => [X + W - .5, y, z]);
+    let lid = loft(LA, LBk, n => toneI(n, LIDK)) + (vis([1,0,0]) ? shape(LBk, toneI([1,0,0], LIDK), .6) : vis([-1,0,0]) ? shape(LA, toneI([-1,0,0], LIDK), .6) : '') + hullInk([...LA, ...LBk], 1.1);
+    if (st.lid < .05 && vis([0,0,1])) lid += `<path d="${pd(on(PZ(lz + .24), ellUV(X + W/2, Y + L/2, .85, .85, 20)))}" fill="none" stroke="#f2efe7" ${mu(.42)} stroke-dasharray=".62 .3"/>`;
+    for (const u of [.5, W - .9]) lid += box(X + u, Y + .3, z1 + .3, X + u + .4, Y + .9, lz + .2, LIDK, toneI, .3);
+    put([X + W/2, Y + 5, z1 + 3], (k > 0 ? `<g opacity="${f(1 - .8*k)}">${lid}</g>` : lid), bbOf([...LA, ...LBk])); }
+  put0([X + W/2, Y + L/2, 2.02], flat(87, Y + L/2, 2.03, 'MinION DRAWN 2.4x LARGER', 1.5, '#857d6e') + flat(89.6, Y + L/2, 2.03, 'THAN THE PromethION', 1.5, '#857d6e'), [[85, Y - 12, 2], [91, Y + 24, 2.05]]);
   // laptop running MinKNOW
-  const L = { x0: M.x0 + 12, y0: M.y0 - 32, w: 22, d: 15 };
-  let lap = box(L.x0, L.y0, 2, L.x0 + L.w, L.y0 + L.d, 3.2, SHELL, toneI, 1) + shape(on(PZ(3.23), rectUV(L.x0 + 2, L.y0 + 2, L.x0 + L.w - 2, L.y0 + L.d - 3)), '#4a5057', .4);
-  const scr = [[L.x0, L.y0, 3.2], [L.x0 + L.w, L.y0, 3.2], [L.x0 + L.w, L.y0 - 6, 16], [L.x0, L.y0 - 6, 16]];
+  const LP = { x0: M.x0 + 12, y0: M.y0 - 32, w: 22, d: 15 };
+  let lap = box(LP.x0, LP.y0, 2, LP.x0 + LP.w, LP.y0 + LP.d, 3.2, SHELL, toneI, 1) + shape(on(PZ(3.23), rectUV(LP.x0 + 2, LP.y0 + 2, LP.x0 + LP.w - 2, LP.y0 + LP.d - 3)), '#4a5057', .4);
+  const scr = [[LP.x0, LP.y0, 3.2], [LP.x0 + LP.w, LP.y0, 3.2], [LP.x0 + LP.w, LP.y0 - 6, 16], [LP.x0, LP.y0 - 6, 16]];
   lap += shape(scr, '#3d3935', 1) + shape(scr.map((p, i) => [p[0] + (i === 0 || i === 3 ? 1 : -1), p[1] + (i < 2 ? -.4 : .4), p[2] + (i < 2 ? .8 : -.8)]), '#1d2a26', .5);
-  if (facing([0,-1,0]) || facing([0,0,1])){ const T = (dz, str, size, col = '#8af0ae') => { const q = P(L.x0 + L.w/2, L.y0 - 6*(dz/13), 3.2 + dz); return `<text transform="${txM(q, Dv(1,0,0), Dv(0, .42, -.9))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="700">${str}</text>`; };
+  if (facing([0,-1,0]) || facing([0,0,1])){ const T = (dz, str, size, col = '#8af0ae') => { const q = P(LP.x0 + LP.w/2, LP.y0 - 6*(dz/13), 3.2 + dz); return `<text transform="${txM(q, Dv(1,0,0), Dv(0, .42, -.9))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="700">${str}</text>`; };
     lap += T(10.5, 'MinKNOW', 1.6) + T(8, st.run ? 'SEQUENCING  . 1392 PORES ACTIVE' : st.fc ? 'FLOW CELL CHECK: 1420 PORES' : 'NO FLOW CELL', 1.1, '#5fae82') + T(5.8, st.run ? `${(st.gb).toFixed(1)} Gb  .  READ N50 18 kb` : 'DORADO BASECALLING ON THIS LAPTOP', 1.1, '#5fae82'); }
-  put([L.x0 + L.w/2, L.y0 + 4, 6], lap, [[L.x0, L.y0 - 6, 2], [L.x0 + L.w, L.y0 + L.d, 16.2]]);
+  { const u0 = SW([X + W/2, Y - 1.2, z0 + .6]), cord = [u0, [u0[0], u0[1] - 5, 2.3], [u0[0] + 6, LP.y0 + LP.d + 4, 2.3], [LP.x0 + 3, LP.y0 + LP.d + 2, 2.3], [LP.x0 + 3, LP.y0 + LP.d, 2.5]];
+    put0(cord[2], `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(1.6)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(.9)} stroke-linecap="round" stroke-linejoin="round"/>`, [[Math.min(u0[0], LP.x0) - 1, LP.y0 + LP.d, 2], [u0[0] + 7, u0[1], 2.6]]); }
+  put0([LP.x0 + LP.w/2, LP.y0 + 4, 6], lap, [[LP.x0, LP.y0 - 6, 2], [LP.x0 + LP.w, LP.y0 + LP.d, 16.2]]);
   return items;
 }
 function minionMech(st){ const M = MI, z0 = 2; const parts = [];
@@ -739,7 +766,7 @@ function promMech(st){ const X0 = PR.x0, X1 = PR.x0 + PR.w, parts = []; const bx
   return sqSort(parts); }
 
 /* ---------- comparison card ---------- */
-function cmpCard(){ const x0 = 4, w = 110, y0 = 104, y1 = 105.2, z1 = 30; let s = box(x0, y0, 2, x0 + w, y1, z1, PAPER, toneI, 1.1);
+function cmpCard(){ const x0 = 4, w = 110, y0 = 144, y1 = 145.2, z1 = 30; let s = box(x0, y0, 2, x0 + w, y1, z1, PAPER, toneI, 1.1);
   if (facing([0,1,0])){ const Y = y1 + .06, T = (z, str, size, col = INK) => txY(x0 + w/2, Y, z, str, size, col, 700);
     s += shape(on(PY(Y - .02), rectUV(x0 + .3, z1 - 4.6, x0 + w - .3, z1 - .3)), '#3d3935', .6) + T(z1 - 3.3, 'MinION Mk1D  |  PromethION 24  (same pore, same chemistry, same library)', 2, '#f6f2e6');
     [['FLOW CELLS: 1  |  24, EACH INDEPENDENT', INK], ['FLOW CELL: 512 CHANNELS, 2048 WELLS, MIN 800 PORES  |  2675 CHANNELS, MIN 5000 PORES', INK], ['OUTPUT: TENS OF Gb PER FLOW CELL  |  ~6x A MinION FLOW CELL EACH; TERABASES PER RUN', INK],
@@ -751,27 +778,27 @@ let LB = [];
 function scene(st, m){
   const k = ease(st.xr || 0), btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
   LB = [];
-  let s = board(0, 0, BX, BY, 2, 5) + castShadow([...on(PX(PR.x0), OUTP()), ...on(PX(PR.x0 + PR.w), OUTP())], 2, btop) + castShadow(cs([MI.x0, MI.y0, 2], [MI.x0 + MI.w, MI.y0 + MI.l, 3.3]), 2, btop) + castShadow(cs([MI.x0 + 12, MI.y0 - 38, 2], [MI.x0 + 34, MI.y0 - 17, 16]), 2, btop) + castShadow(cs([4, 104, 2], [114, 105.2, 30]), 2, btop);
-  let mi = minion(st, m, k); if (k > 0) mi = [...mi, { at: [MI.x0 + 2.7, MI.y0 + 6, 2.6], svg: `<g opacity="${f(k)}">${minionMech(st)}</g>`, box: [[MI.x0, MI.y0, 2.1], [MI.x0 + MI.w, MI.y0 + MI.l, 3.2]] }];
-  s += byDepth([...promethion(st, m, k), ...mi, { box: [[4, 104, 2], [114, 105.3, 30]], svg: cmpCard(), at: [60, 104.6, 16] }]);
-  LB.push({ at: [MI.x0 + MI.w/2, MI.y0 + 5, 3.3 + 2.5*st.lid], text: 'MinION LID', on: st.lid > .05 }, { at: [MI.x0 + 2.5, MI.y0 + 1 + 14*(1 - st.fcT) + 4, 3.4], text: 'MinION FLOW CELL (512 CHANNELS)', on: st.fcT > 0 && st.fcT < 1 }, { at: [MI.x0 + 23, MI.y0 - 36, 14], text: 'LAPTOP: MinKNOW + DORADO', on: st.run },
-    { at: [MI.x0 + MI.w/2, MI.y0 - 8, 2.3], text: 'USB-C', on: false }, { at: [PR.x0 + PR.w, PR.y0 + PR.d/2, 32], text: 'PromethION 24 SCREEN', on: st.run24 }, { at: [PR.x0 + 12, PR.y0 + 8, 2 + PR.h + .6], text: '24 FLOW CELL POSITIONS', on: st.lid24 > .05 });
-  if (k > .6) LB.push({ at: [MI.x0 + 2.7, MI.y0 + 5, 2.6], text: 'ASIC: 512 CHANNELS READ AT ONCE', on: st.run }, { at: [MI.x0 + 2.7, MI.y0 + 8, 3.05], text: 'PELTIER: 10-35 C AMBIENT', on: false }, { at: [PR.x0 + 10, PR.y0 + 10, 20], text: 'GPU COMPUTE', on: st.run24 }, { at: [PR.x0 + 20, PR.y0 + PR.d/2, 2 + PR.h - 5], text: 'HEATED BLOCK + ASICs', on: st.run24 });
+  let s = board(0, 0, BX, BY, 2, 5) + castShadow([...on(PX(PR.x0), OUTP()), ...on(PX(PR.x0 + PR.w), OUTP())], 2, btop) + castShadow(cs(SW([MI.x0, MI.y0, 2]), SW([MI.x0 + MI.w, MI.y0 + MI.l, 3.3])), 2, btop) + castShadow(cs([MI.x0 + 12, MI.y0 - 38, 2], [MI.x0 + 34, MI.y0 - 17, 16]), 2, btop) + castShadow(cs([4, 144, 2], [114, 145.2, 30]), 2, btop);
+  let mi = minion(st, m, k); if (k > 0) mi = [...mi, { at: SW([MI.x0 + 2.7, MI.y0 + 6, 2.6]), svg: big(`<g opacity="${f(k)}">${minionMech(st)}</g>`), box: [SW([MI.x0, MI.y0, 2.1]), SW([MI.x0 + MI.w, MI.y0 + MI.l, 3.2])] }];
+  s += byDepth([...promethion(st, m, k), ...mi, { box: [[4, 144, 2], [114, 145.3, 30]], svg: cmpCard(), at: [60, 144.6, 16] }]);
+  LB.push({ at: SW([MI.x0 + MI.w/2, MI.y0 + 5, 3.3 + 2.5*st.lid]), text: 'MinION LID (LIGHT-TIGHT)', on: st.lid > .05 }, { at: SW([MI.x0 + MI.w/2 + (1 - st.fcT)*(MI.w/2 + 3.8), MI.y0 + 9.5, 3.5]), text: 'MinION FLOW CELL (512 CHANNELS)', on: st.fcT > 0 && st.fcT < 1 }, { at: SW([MI.x0 + MI.w/2, MI.y0 + MI.l - 1.6, 4.1]), text: 'CLIP: HOLDS THE FLOW CELL DOWN', on: st.fcT > .8 && !st.fc }, { at: SW([MI.x0 + MI.w/2, MI.y0 + .55, 3.45]), text: 'STATUS LEDs', on: false }, { at: [MI.x0 + 23, MI.y0 - 36, 14], text: 'LAPTOP: MinKNOW + DORADO', on: st.run },
+    { at: SW([MI.x0 + MI.w/2, MI.y0 - .6, 2.6]), text: 'USB-C', on: false }, { at: [PR.x0 + PR.w, PR.y0 + PR.d/2, 32], text: 'PromethION 24 SCREEN', on: st.run24 }, { at: [PR.x0 + 12, PR.y0 + 8, 2 + PR.h + .6], text: '24 FLOW CELL POSITIONS', on: st.lid24 > .05 });
+  if (k > .6) LB.push({ at: SW([MI.x0 + 2.7, MI.y0 + 5, 2.6]), text: 'ASIC: 512 CHANNELS READ AT ONCE', on: st.run }, { at: SW([MI.x0 + 2.7, MI.y0 + 8, 3.05]), text: 'PELTIER: 10-35 C AMBIENT', on: false }, { at: [PR.x0 + 10, PR.y0 + 10, 20], text: 'GPU COMPUTE', on: st.run24 }, { at: [PR.x0 + 20, PR.y0 + PR.d/2, 2 + PR.h - 5], text: 'HEATED BLOCK + ASICs', on: st.run24 });
   return s + xrCallouts(LB, [0, BX, 0, 100, 0, 50]);
 }
 let ui;
 function anim(st, secs, step, then){ st.busy = true; let t = 0; ui.animate(dt => { t += dt; const u = Math.min(1, t/secs); step(u); if (u >= 1){ st.busy = false; if (then) then(); return false; } return true; }); }
-function loadMinion(st){ if (st.busy) return ui.flash('One moment'); if (st.fc) return ui.flash('The MinION flow cell is in'); anim(st, 1, u => { st.lid = ease(u); }, () => anim(st, 1.6, u => { st.fcT = ease(u); }, () => { st.fc = 1; anim(st, .8, u => { st.lid = 1 - ease(u); }, () => ui.flash('Flow cell check in MinKNOW: 1420 pores. Primed and loaded as on the flow cell page', 3000)); })); }
-function runMinion(st){ if (st.busy) return ui.flash('One moment'); if (!st.fc) return ui.flash('Insert the flow cell first'); if (st.run) return ui.flash('Already sequencing'); st.run = 1; ui.flash('Sequencing: 512 channels read in real time, basecalled on the laptop, up to 72 h', 3000); runLoop(); }
+function loadMinion(st){ if (st.busy) return ui.flash('One moment'); if (st.fc) return ui.flash('The MinION flow cell is in'); anim(st, 1, u => { st.lid = ease(u); }, () => anim(st, 2.4, u => { st.fcT = u; }, () => { st.fc = 1; ui.flash('The flow cell goes in first. Then, in the device with the lid open: flow cell check (1420 pores), prime, load. The steps are on the flow cell page', 5200); })); }
+function runMinion(st){ if (st.busy) return ui.flash('One moment'); if (!st.fc) return ui.flash('Insert the flow cell first'); if (st.run) return ui.flash('Already sequencing'); ui.flash('Checked, primed and loaded where it sits: light shield on, lid closed, Start sequencing. 512 channels read in real time, basecalled on the laptop, up to 72 h', 5200); anim(st, .9, u => { st.lid = 1 - ease(u); }, () => { st.run = 1; runLoop(); }); }
 function loadProm(st){ if (st.busy) return ui.flash('One moment'); const n = st.p24.filter(Boolean).length; if (n >= 24) return ui.flash('All 24 positions are full');
-  anim(st, 1, u => { st.lid24 = ease(u); }, () => { let i = 0; const add = () => { if (i < 6 && n + i < 24){ st.p24[n + i] = 1; i++; ui.render(); setTimeout(add, 150); } else anim(st, .8, u => { st.lid24 = 1 - ease(u); }, () => ui.flash('Six more flow cells. Each position is primed, loaded and started on its own', 2600)); }; add(); }); }
+  anim(st, 1, u => { st.lid24 = ease(u); }, () => { let i = 0; const add = () => { if (i < 6 && n + i < 24){ st.p24[n + i] = 1; i++; ui.render(); setTimeout(add, 150); } else anim(st, .8, u => { st.lid24 = 1 - ease(u); }, () => ui.flash('Six more flow cells. Each is put in first, then checked, primed and loaded in its position, and started on its own', 4200)); }; add(); }); }
 function runProm(st){ if (st.busy) return ui.flash('One moment'); if (!st.p24.some(Boolean)) return ui.flash('Load flow cells first'); st.run24 = 1; ui.flash('All loaded positions sequencing; onboard GPUs basecall every channel live', 2600); runLoop(); }
 let loopOn = false; function runLoop(){ if (loopOn) return; loopOn = true; ui.animate(dt => { const st = ui.st; if (st.run) st.gb = Math.min(30, st.gb + dt*.6); if (st.run24) st.gbP = Math.min(24*150, st.gbP + dt*st.p24.filter(Boolean).length*3.5); return true; }); }
 ui = mountFigure({
   fig:'36', turn:'full', title:'Nanopore devices: MinION Mk1D and PromethION 24', size:[BX, BY, 50], palette:'mint',
   state:{ lid:0, fcT:0, fc:0, run:0, gb:0, lid24:0, p24: new Array(24).fill(0), run24:0, gbP:0, busy:false },
   scene,
-  buttons:[ { label:'MinION: insert flow cell', onClick: st => loadMinion(st) }, { label:'MinION: start', onClick: st => runMinion(st) }, { label:'PromethION: load 6 flow cells', onClick: st => loadProm(st) }, { label:'PromethION: start', onClick: st => runProm(st) },
+  buttons:[ { label:'MinION: insert flow cell', onClick: st => loadMinion(st) }, { label:'MinION: load + start', onClick: st => runMinion(st) }, { label:'PromethION: insert 6 flow cells', onClick: st => loadProm(st) }, { label:'PromethION: start', onClick: st => runProm(st) },
     { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, { lid:0, fcT:0, fc:0, run:0, gb:0, lid24:0, p24: new Array(24).fill(0), run24:0, gbP:0 }); } },
     { label:'Nanopore flow cell', onClick: () => { location.href = 'flow-cell.html'; } }, { label:'Revio sequencer', onClick: () => { location.href = '../pacbio/sequencer.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
   stats: st => [ { label:'MinION', small:true, value: st.run ? st.gb.toFixed(1) + ' Gb' : st.fc ? 'ready' : 'empty' }, { label:'PromethION 24', small:true, value: st.run24 ? st.gbP.toFixed(0) + ' Gb' : st.p24.filter(Boolean).length + '/24 loaded' } ],
@@ -780,7 +807,7 @@ ui = mountFigure({
 });
 xrMount(() => ui, () => '');
 </script>
-<style>.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
+<style>.mk1d path{stroke-width:.5px}.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
 <script>document.querySelector('header h1').insertAdjacentHTML('afterend','<span class="draft">Draft: in progress, not yet checked</span>');</script>
 <style>@media (max-width:560px),(pointer:coarse){#art{filter:none!important}.ctl:has(#wb){display:none!important}}</style><style>@media (max-width:560px){html body .kpad{width:100%;box-sizing:border-box;justify-content:space-between;gap:10px;margin:10px 0 0;padding:0;border:0;background:none;box-shadow:none}
 html body .kpad .dp{display:flex;gap:8px}html body .kpad .hub{display:none}
@@ -789,9 +816,11 @@ html body .kpad .go{width:auto;height:42px;padding:0 26px;border-radius:999px;fl
 html body .kpad .go small{display:none}html body .kpad .go.down{transform:translateY(2px);box-shadow:0 1px 0 var(--ink),inset 0 -2px 0 rgba(0,0,0,.18)}}</style>
 <script>requestAnimationFrame(() => { const o = { "◀": 0, "▲": 1, "▼": 2, "▶": 3 }; for (const k of document.querySelectorAll(".kpad .k")) k.style.order = o[k.textContent] ?? 0; });</script><style>@media (max-width:560px){.vset{margin:8px 0 2px!important}}</style><script>requestAnimationFrame(() => { const v = document.querySelector(".vset"), s = document.getElementById("stats"), z = document.querySelector(".zwrap"); if (!v) return; if (z && z.parentNode === v.parentNode){ const kp = document.querySelector(".kpad"); if (kp && innerWidth <= 560){ z.after(kp); kp.after(v); } else z.after(v); } else if (s && s.parentNode) s.parentNode.insertBefore(v, s); });</script><script>(() => { const fit = () => { const fig = document.getElementById("fig"); if (!fig) return;
   fig.style.maxHeight = ""; if (innerWidth <= 560) return;
-  const extra = document.documentElement.scrollHeight - fig.clientHeight, room = innerHeight - extra - 12;
+  /* blocks marked .belowfold (long panels under the figure) may run off the screen; the figure is not shrunk for them */
+  const below = [...document.querySelectorAll(".belowfold")].reduce((h, e) => h + (getComputedStyle(e).position === "fixed" ? 0 : e.offsetHeight + 24), 0);
+  const extra = document.documentElement.scrollHeight - fig.clientHeight - below, room = innerHeight - extra - 12;
   if (room < fig.clientHeight) fig.style.maxHeight = Math.max(320, room) + "px"; };
-  addEventListener("load", () => requestAnimationFrame(fit)); addEventListener("resize", fit); setTimeout(fit, 400); })();</script><style>.zwrap{position:relative}.zwrap.on{overflow:hidden}@media (min-width:561px){.zwrap.on{overflow:visible}html.zoomed,html.zoomed body{overflow:hidden}}.zwrap #fig{transform-origin:0 0}
+  addEventListener("load", () => requestAnimationFrame(fit)); addEventListener("resize", fit); setTimeout(fit, 400); })();</script><style>.zwrap{position:relative}.zwrap.on{overflow:hidden}html.zooming #art{filter:none!important}.zwrap #fig{transform-origin:0 0}
 .zchip{position:absolute;right:2px;bottom:6px;display:flex;align-items:center;gap:2px;font:600 11px ui-monospace,Menlo,monospace;
  background:rgba(242,239,231,.88);border:1px solid rgba(35,30,22,.25);border-radius:999px;padding:2px;z-index:3;user-select:none}
 .zchip button{all:unset;cursor:pointer;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;color:#231e16}
@@ -801,12 +830,12 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
   const chip = document.createElement("div"); chip.className = "zchip";
   chip.innerHTML = '<button class="zm" aria-label="Zoom out">−</button><button class="zp" aria-label="Reset zoom">100%</button><button class="zi" aria-label="Zoom in">+</button>';
   wrap.appendChild(chip);
-  let s = 1, tx = 0, ty = 0;
+  let s = 1, tx = 0, ty = 0, grainT = 0;
   const box = () => ({ w: fig.clientWidth, h: fig.clientHeight });
   const apply = () => { const { w, h } = box(); s = Math.min(5, Math.max(1, s));
     if (s <= 1.001){ s = 1; tx = ty = 0; } else { tx = Math.min(0, Math.max(w - w*s, tx)); ty = Math.min(0, Math.max(h - h*s, ty)); }
     fig.style.transform = s === 1 ? "" : `translate(${tx}px,${ty}px) scale(${s})`; wrap.classList.toggle("on", s > 1); document.documentElement.classList.toggle("zoomed", s > 1);   /* desktop: nothing is cut off, the page just does not scroll while zoomed */
-    chip.querySelector(".zp").textContent = Math.round(s*100) + "%"; grain(); };
+    chip.querySelector(".zp").textContent = Math.round(s*100) + "%"; clearTimeout(grainT); grainT = setTimeout(grain, 240); };
   // the paper grain is noise in drawing units: zoomed, it would blow up into blotches, so its frequency rises with the
   // zoom and it stays the same fine grain on screen (the filter is rebuilt on resize, so this re-applies then too)
   const grain = () => { const fl = document.getElementById("hand"); if (!fl) return;
@@ -815,14 +844,21 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
     if (!g.dataset.f0) g.dataset.f0 = g.getAttribute("baseFrequency");
     const v = (parseFloat(g.dataset.f0) * s).toFixed(4); if (g.getAttribute("baseFrequency") !== v) g.setAttribute("baseFrequency", v); };
   const fd = document.getElementById("fdefs"); if (fd) new MutationObserver(() => grain()).observe(fd, { childList: true, subtree: true });
+  /* while the zoom is changing the paper filter is switched off (it is the slow part) and comes back when it settles */
+  let busyT = 0; const busy = () => { document.documentElement.classList.add("zooming"); clearTimeout(busyT); busyT = setTimeout(() => document.documentElement.classList.remove("zooming"), 220); };
+  /* buttons glide to the new zoom instead of jumping */
+  let glide = 0; const glideTo = (k, px, py) => { const from = s, to = Math.min(5, Math.max(1, s*k)), t0 = performance.now(), id = ++glide; busy();
+    const stepZ = now => { if (id !== glide) return; const u = Math.min(1, (now - t0)/160), e2 = u*(2 - u); busy(); zoomAt((from + (to - from)*e2)/s, px, py); if (u < 1) requestAnimationFrame(stepZ); }; requestAnimationFrame(stepZ); };
   const zoomAt = (k, px, py) => { const s2 = Math.min(5, Math.max(1, s*k)); tx = px - (px - tx)*s2/s; ty = py - (py - ty)*s2/s; s = s2; apply(); };
   const local = e => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   wrap.addEventListener("wheel", e => {
-    if (e.ctrlKey || e.metaKey){ e.preventDefault(); const [x, y] = local(e); zoomAt(Math.exp(-Math.max(-50, Math.min(50, e.deltaY))*.006), x, y);   /* a wheel notch ~1.35x, a pinch stays smooth */ }
-    else if (s > 1){ e.preventDefault(); tx -= e.deltaX; ty -= e.deltaY; apply(); } }, { passive: false });
+    /* the wheel zooms at the pointer (a notch ~1.35x, a pinch stays smooth); with Shift, or swiping sideways, it pans */
+    if (e.shiftKey || (s > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY))){ if (s > 1){ e.preventDefault(); tx -= e.deltaX || e.deltaY; ty -= e.deltaX ? e.deltaY : 0; apply(); } return; }
+    if (s <= 1 && e.deltaY > 0) return;   /* fully zoomed out: let the page scroll */
+    e.preventDefault(); const [x, y] = local(e); busy(); zoomAt(Math.exp(-Math.max(-50, Math.min(50, e.deltaY))*.006), x, y); }, { passive: false });
   const center = () => { const { w, h } = box(); return [w/2, h/2]; };
-  chip.querySelector(".zi").onclick = () => zoomAt(1.5, ...center());
-  chip.querySelector(".zm").onclick = () => zoomAt(1/1.5, ...center());
+  chip.querySelector(".zi").onclick = () => glideTo(1.5, ...center());
+  chip.querySelector(".zm").onclick = () => glideTo(1/1.5, ...center());
   chip.querySelector(".zp").onclick = () => { s = 1; apply(); };
   chip.addEventListener("pointerdown", e => e.stopPropagation());
   // two fingers: pinch to zoom and move to pan; the figure's own one-finger turn waits while they are down
