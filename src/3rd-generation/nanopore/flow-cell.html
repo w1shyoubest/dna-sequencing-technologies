@@ -18,8 +18,10 @@
    metal plate beneath the array, and a ribbed finger grip under the waste channel.
    From ONT ("Flow cells and nanopores"): sensor array + ASIC; a nanopore in a polymer membrane over each sensor well; an
    electrode beneath; four wells per measurement channel, scanned so the best pore in each group is used.
+   The two waste ports are placed from ONT's part diagram in the Flow Cell Wash Kit protocol: waste port 1 at the edge beside
+   the priming port cover, on the side away from the priming port; waste port 2 in the far corner.
    INFERRED (not stated by ONT, not visible in the photographs): the exact route of the channels under the lid (port ->
-   array -> return channel -> waste), the priming port's position under its cover, and the waste port positions.
+   array -> return channel -> waste) and the priming port's position under its cover.
    The loading steps follow ONT's protocol "Ligation sequencing gDNA V14 (SQK-LSK114)", section "Priming and loading the
    MinION and GridION Flow Cell", with its volumes:
      priming mix per flow cell = 1170 uL Flow Cell Flush (FCF) + 5 uL BSA (50 mg/mL) + 30 uL Flow Cell Tether (FCT)
@@ -99,9 +101,9 @@ function cutPath(pts, t){ if (t <= 0) return []; const out = [pts[0]]; let tot =
   return out; }
 // layout, measured off the photographs
 const ARR = { u0: 12.6, u1: 20.9, v0: 12.5, v1: 30.5 }, FRAME = { u0: 11.6, u1: 21.9, v0: 10.3, v1: 31.6 };
-const PPU = [26, 66], PIV = [13.3, 66], SPU = [16.75, 28.6], WPU = [[29.6, 72.6], [5.5, 104]];
-const INLET = [PPU, [20.5, 60.5], [16.75, 56.5], [16.75, 31]], RETURN = [[16.75, 12], [16.75, 7.6], [7, 7.6], [7, 71], [5.5, 77]];
-const SERP = [[5.5, 77], [27, 77], [27, 86], [5.5, 86], [5.5, 95], [27, 95], [27, 104], [5.5, 104]];
+const PPU = [26, 66], PIV = [13.3, 66], SPU = [16.75, 28.6], WPU = [[4.2, 70.8], [4, 105.6]];      // waste port 1 beside the priming port cover, on the side away from the priming port; waste port 2 in the far corner (ONT's part diagram)
+const INLET = [PPU, [20.5, 60.5], [16.75, 56.5], [16.75, 31]], RETURN = [[16.75, 12], [16.75, 7.6], [7, 7.6], [7, 66], [4.2, 70.8], [5.5, 77]];
+const SERP = [[5.5, 77], [27, 77], [27, 86], [5.5, 86], [5.5, 95], [27, 95], [27, 104], [8, 104], [4, 105.6]];
 const SCREWS = [[2.8, 2.9], [29.8, 2.9], [3.7, 30.6], [28.9, 30.6], [3.7, 59], [28.9, 59]];
 const LEN = pts => { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return t; };
 const L1 = LEN(INLET), L2 = 19, L3 = LEN(RETURN);
@@ -209,6 +211,8 @@ function fcAbove(st, pip){
       if (pip && pip.at === 'sp') port += pipSVG(pip);
       s += depthOf(TT(16.75, 40, .45)) < depthOf(T(SPU[0], SPU[1], z + 6)) ? tab + port : port + tab; }
     else s += tab; }
+  // the two waste ports: open holes in the lid, at either end of the waste channel
+  WPU.forEach(w => { s += shape(onF(ellUV(w[0], w[1], 1.6, 1.6, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(w[0], w[1], .85, .85, 10), z + .01)), '#141211'); });
   if (pip && pip.at === 'wp') s += pipSVG(pip);
   // light shield, once it is on: straight edge against the clip, the arch around the SpotON cover
   if (st.shield >= 1 && topUp()) s += shieldSlab(SHIELD.map(([u, v]) => T(u, v, z + 1.1)), 1.1) + ftext(26.3, 33.5, z + 2.25, 'LIGHT SHIELD', 1.7, '#cfc8b8');
@@ -461,7 +465,8 @@ function scene(st, m){
   s += byDepth([...items, ...tubes(st)]);
   const run = st.running, docked = done(st, 'load'), FCL = [], i = st.i;
   if (!flipped){ FCL.push({ at: T(PIV[0] + 6, PIV[1], FH + 1.2), text: 'PRIMING PORT COVER (PIVOTS ON ITS SCREW)', on: i === 0 || i === 2 || i === 8 }, { at: T(17, 42, FH + 1), text: 'SpotON SAMPLE PORT COVER', on: i === 6 || i === 8 },
-      { at: T(ARR.u0 + 1, 20, FH), text: 'SENSOR ARRAY: 2048 WELLS, 512 CHANNELS', on: i === 1 }, { at: T(16, 90, FH), text: 'WASTE CHANNEL', on: i === 4 || i === 5 });
+      { at: T(ARR.u0 + 1, 20, FH), text: 'SENSOR ARRAY: 2048 WELLS, 512 CHANNELS', on: i === 1 }, { at: T(16, 90, FH), text: 'WASTE CHANNEL', on: i === 4 || i === 5 },
+      { at: T(WPU[0][0], WPU[0][1], FH), text: 'WASTE PORT 1 (WASTE IS TAKEN OUT HERE)', on: false }, { at: T(WPU[1][0], WPU[1][1], FH), text: 'WASTE PORT 2', on: false });
     if (st.ppCover > .5) FCL.push({ at: T(PPU[0], PPU[1], FH), text: 'PRIMING PORT', on: i >= 3 && i <= 7 });
     if (st.spCover > .5) FCL.push({ at: T(SPU[0], SPU[1], FH), text: 'SpotON SAMPLE PORT', on: i === 7 || i === 8 }); }
   else FCL.push({ at: T(16.3, 24, 0), text: 'HEAT PAD OVER THE METAL PLATE, UNDER THE ARRAY', on: true }, { at: T(16.3, 46, 0), text: 'CONNECTOR PINS TO THE DEVICE', on: true }, { at: T(16.3, 90, -1), text: 'FINGER GRIP, UNDER THE WASTE CHANNEL', on: false });
