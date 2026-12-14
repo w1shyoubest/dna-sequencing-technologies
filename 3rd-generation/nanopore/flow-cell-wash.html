@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nanopore devices: MinION and PromethION</title>
-<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
+<title>Nanopore flow cell wash (EXP-WSH004): nuclease flush, then store or reload</title>
+<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}
+@media (min-width:561px){header,.stage,#fig,.controls,#mk,#readout{max-width:1120px!important}}
+@media (min-width:1280px){body{padding-right:calc(min(470px,35vw) + 34px)!important}}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
 <script>
 /* ============================================================
    Colorfigures core: projection, shapes, shading, ink, labels, page shell.
@@ -647,167 +649,401 @@ function mountKeypad(spec){
 
 </script>
 <script>
-/* Two Oxford Nanopore devices on one bench, 1 unit = 1 cm: a MinION Mk1D (from ONT's product page: 55 x 13 x 125 mm,
-   130 g, USB-C to a laptop, one flow cell, Peltier temperature control, up to 72 h runs) and a PromethION 24
-   (24 independent PromethION flow cells, 72 h runs, onboard GPUs for real-time basecalling; cabinet size approximated).
-   Flow cells: MinION R10.4.1 FLO-MIN114, 512 channels / 2048 wells, warranty minimum 800 pores (ONT protocol);
-   PromethION FLO-PRO114M, 2675 channels (widely quoted), warranty minimum 5000 pores (ONT protocol), about six times
-   the capacity of a MinION flow cell (ONT). Same pore, same chemistry, same library: the difference is scale and compute.
-   The MinION basecalls on the host laptop or GPU; the PromethION 24 has its own GPU compute tower (drawn as one box). */
-const BX = 120, BY = 150, MI = { x0: 60, y0: 70, w: 5.5, l: 12.5, h: 1.3 }, PR = { x0: 10, y0: 8, w: 40, d: 45, h: 44 };
-const SHELL = matOf('#d9dde0'), DARK2 = matOf('#3d3935'), LIDM = matOf('#f1ede0'), PCB = matOf('#3f8f5a'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), FCM = matOf('#cfd4d8');
-const mu = w => `style="stroke-width:${w.toFixed(2)}"`, c01 = v => Math.max(0, Math.min(1, v));
+/* After a run: washing a MinION flow cell with the Flow Cell Wash Kit (EXP-WSH004), then storing it. The bench, the
+   MinION Mk1D and the flow cell are the ones on the flow cell page (flow-cell.html): this page is built from the same
+   drawing code (see tools/build.py, "include").
+   From ONT's protocol "Flow Cell Wash Kit (EXP-WSH004)":
+     kit: Wash Mix (WMX, contains DNase I), Wash Diluent (DIL, the buffer for the DNase I), Storage Buffer (S)
+     flow cell wash mix per flow cell = 2 uL WMX + 398 uL DIL = 400 uL; mix by pipetting, do not vortex, keep on ice,
+     do not keep it for more than a day
+   ORDER (the flow cell stays in the device for the whole wash):
+   0. Stop or pause the run in MinKNOW. Nothing is done to a flow cell that is sequencing.
+   1. Make the wash mix.
+   2. Priming port and SpotON port covers CLOSED, then take all the waste out through waste port 1 with a P1000 (set to
+      1000 uL). With a cover open, air would be pulled across the sensor array.
+   3. Open the priming port; P1000 set to 200 uL, dial to 220-230: 20-30 uL comes back and any bubble with it.
+   4. 200 uL wash mix slowly into the priming port (at least 5 seconds). Wait 5 minutes.
+   5. The second 200 uL the same way. Close the priming port. Wait 1 hour.
+   6. Empty the waste through waste port 1 again.
+   7. To store: draw back as before, 500 uL Storage Buffer (S) into the priming port, close it, empty the waste, store
+      at 2-8 C. Never store a flow cell with wash mix on the array. To run another library instead: prime (800 uL, wait
+      5 minutes, 200 uL) and load as on the flow cell page.
+   The light shield may stay on during the wash. After a wash or storage ONT recommends a flow cell check.
+   INFERRED (not from ONT): the colours, how far each volume travels in the channels, and the falling "library left on
+   the array" figure, which only pictures the DNase digesting what is left. */
+const STEPS = ['pause', 'mix', 'waste1', 'draw', 'wash1', 'wash2', 'waste2', 'store'];
+const NAMES = { pause:'Pause the run', mix:'Make the wash mix', waste1:'Empty the waste', draw:'Open port + draw back', wash1:'Wash mix: 200 uL', wash2:'200 uL more + 1 hour', waste2:'Empty the waste again', store:'Storage buffer + fridge' };
+const NOTES = { pause:'MinKNOW: pause or stop the run. A flow cell that is sequencing is never touched: that damages pores. Then open the lid. The flow cell stays in the MinION for the whole wash; the light shield can stay on',
+  mix:'On ice, in a fresh tube: 398 uL Wash Diluent (DIL, vortexed) + 2 uL Wash Mix (WMX, never vortexed) = 400 uL. Mix by pipetting. Use it the same day',
+  waste1:'Both covers closed first: priming port and SpotON. Then a P1000 set to 1000 uL into waste port 1 (its own hole at the edge, beside the priming port cover; not the priming port) and slowly take out all the waste. With a cover open, air is pulled across the array and channels are lost',
+  draw:'Slide the priming port cover open. P1000 set to 200 uL, tip in the port, dial to 220-230: 20-30 uL comes back, and any bubble with it. Never more: the array must stay under buffer',
+  wash1:'200 uL of wash mix into the priming port, slowly: at least 5 seconds, no bubbles. The DNase I in it starts cutting up the library left on the array and in blocked pores. Wait 5 minutes',
+  wash2:'The second 200 uL the same way. Close the priming port and wait 1 hour',
+  waste2:'Covers closed, P1000 into waste port 1 again, all the waste out. The flow cell is now washed',
+  store:'To keep it: draw back, 500 uL Storage Buffer (S) into the priming port, close it, empty the waste once more, then into the fridge at 2-8 C. Never store a flow cell with wash mix on the array. To run another library instead, prime and load it now' };
+
+const done = (st, k) => STEPS.indexOf(k) < st.i;
+const BX = 188, BY = 312, SZ = 8, KQ = Math.sqrt(1.5);
+const BASES = 'ACGT', BCOL = ['#43c25c', '#4aa3ff', '#f4c430', '#e2483d'];
+const BLK = { l:'#3d3936', m:'#2c2927', d:'#1b1918' }, TAB = { l:'#2a2725', m:'#1f1c1b', d:'#121110' }, STEEL = { l:'#d7dbdc', m:'#aeb4b6', d:'#7d8587' };
+const DARK2 = matOf('#3d3935'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), MEM = matOf('#e9d8a6'), PORE = { l:'#9fd0c6', m:'#5fa89b', d:'#2d5d55' }, MOTOR = { l:'#f3a6bb', m:'#d8869c', d:'#4b2430' };
+const ADP = '#17a398', TETH = '#e0409a', PRIM = '#55504a', TPLC = '#8a8f94', TPL2 = '#c3c7ca';
+const STORE0 = '#d9cf9f', PMIX0 = '#7db8f0', STORE = STORE0, PMIX = PMIX0, LIBC = '#f08fb4';
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v)*t), c01 = v => Math.max(0, Math.min(1, v)), add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mu = w => `style="stroke-width:${w.toFixed(2)}"`;
+const bead = (p, r, col, w = .5, sc = INK) => { const q = P(...p); return `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="${f(r*KQ)}" fill="${col}" stroke="${sc}" stroke-width="${w}"/>`; };
 const flat = (x, y, z, str, size, col = INK) => `<text transform="${txM(P(x, y, z), Dv(0,-1,0), Dv(1,0,0))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em">${str}</text>`;
-const bbOf = pts => [[0,1,2].map(i => Math.min(...pts.map(p => p[i]))), [0,1,2].map(i => Math.max(...pts.map(p => p[i])))];
-function sqPrismY(prof, y0, y1, m, w = 1){ const A = prof.map(([x, z]) => [x, y0, z]), B = prof.map(([x, z]) => [x, y1, z]); let s = loft(A, B, n => toneI(n, m));
-  if (vis([0,1,0])) s += shape(B, toneI([0,1,0], m), .6); else if (vis([0,-1,0])) s += shape(A, toneI([0,-1,0], m), .6);
-  return s + ink(pd([A[0], B[0], B[3], A[3]]), w*.7) + ink(pd([A[1], B[1], B[2], A[2]]), w*.7) + hullInk([...A, ...B], w + .8); }
+const seg = (pts, col, w, op = 1) => `<path d="${pd(pts, false)}" fill="none" stroke="${col}" ${mu(w)} stroke-linecap="round" stroke-linejoin="round" opacity="${f(op)}"/>`;
+function chain(pts, cols, rib = PRIM, r = 1.1){ if (!pts.length) return ''; const d = pd(pts, false);
+  return (pts.length > 1 ? `<path d="${d}" fill="none" stroke="${INK}" ${mu(1.7)} stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${rib}" ${mu(1.2)} stroke-linecap="round" stroke-linejoin="round"/>` : '') + pts.map((p, i) => [depthOf(p), bead(p, r, cols[i], 1, rib)]).sort((a, b) => a[0] - b[0]).map(x => x[1]).join(''); }
+function clampAt(c, m, R){ const pts = []; for (let i = 0; i <= 24; i++){ const t = (48 + 264*i/24)*Math.PI/180; pts.push(P(...[0, 1, 2].map(j => c[j] + CAM_R[j]*R*.58*Math.sin(t) + CAM_U[j]*R*.58*Math.cos(t)))); }
+  const d = 'M' + pts.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), st = (col, w) => `<path d="${d}" fill="none" stroke="${col}" style="stroke-width:${(w*R*KQ).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<g opacity=".85">${st(INK, .56)}${st(m.m, .5)}${st(m.l, .2)}</g>`; }
 
-/* ---------- MinION Mk1D, drawn from photographs of one: a silver body with rounded long edges, a black lid (wheel logo)
-   hinged at the USB-C end where five status LEDs sit, and a steel clip marked MinION at the other end. The flow cell is
-   set down in the bay and slid under the clip, array end first; the heat pad and pins on its underside meet the device. ---------- */
-const STEELM = { l:'#dfe2e2', m:'#b3b9ba', d:'#80888a' }, LIDK = { l:'#34302d', m:'#262321', d:'#161413' }, FCK = { l:'#3d3936', m:'#2c2927', d:'#1b1918' };
-const MSC = 2.4, MA = [MI.x0 + MI.w/2, MI.y0 + MI.l/2, 2];               // the MinION is drawn MSC times larger than the PromethION beside it, about MA
-const SW = p => [0, 1, 2].map(i => MA[i] + (p[i] - MA[i])*MSC);
-const big = svg => { const a = P(...MA); return `<g class="mk1d" transform="translate(${f(a[0])} ${f(a[1])}) scale(${MSC}) translate(${f(-a[0])} ${f(-a[1])})">${svg}</g>`; };
-const FCW = 3.26, FCLN = 10.6;                                           // the flow cell at this scale (1 unit = 1 cm)
-function miniFlowCell(fx, fy, fz, run){                                  // clip (array) end at fy + FCLN
-  const zt = fz + .6, V = v => fy + FCLN - v*FCLN/110, U = u => fx + u/10; let s = box(fx, fy, fz, fx + FCW, fy + FCLN, zt, FCK, toneI, .7);
-  if (!vis([0,0,1])) return s; const pz = PZ(zt + .02);
-  const serp = [[.55, 7.7], [2.7, 7.7], [2.7, 8.6], [.55, 8.6], [.55, 9.5], [2.7, 9.5], [2.7, 10.4], [.55, 10.4]].map(([u, v]) => [fx + u, V(v*10), zt + .02]);
-  s += `<path d="${pd(serp, false)}" fill="none" stroke="#6f7a80" ${mu(.55)} stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`;
-  s += shape(on(pz, rectUV(U(11.6), V(31.6), U(21.9), V(10.3))), '#aab0b1', .3) + shape(on(pz, rectUV(U(12.6), V(30.5), U(20.9), V(12.5))), run ? '#43c25c' : '#cdb057', .3);   // sensor array
-  s += shape(on(PZ(zt + .1), [[U(12.5), V(28.6)], [U(16.75), V(25.2)], [U(21), V(28.6)], [U(21), V(51)], [U(3.2), V(51)], [U(3.2), V(45.6)], [U(12.5), V(45.6)]]), '#1f1c1b', .4);            // SpotON cover
-  s += shape(on(PZ(zt + .12), rrUV(U(9), V(69.6), U(31.4), V(62.4), .12)), '#1f1c1b', .4) + shape(on(pz, ellUV(U(27.2), V(20.6), .33, .33, 10)), '#fbfaf3', .25) + shape(on(pz, rectUV(U(23.3), V(16.6), U(29.5), V(10.4))), '#e9e5d8', .2);
-  return s; }
-function minion(st, m, k){
-  const M = MI, z0 = 2, z1 = z0 + M.h, items = [], put0 = (at, svg, box2) => items.push({ at, svg, box: box2 }), put = (at, svg, box2) => items.push({ at: SW(at), svg: big(svg), box: [SW(box2[0]), SW(box2[1])] }), X = M.x0, Y = M.y0, W = M.w, L = M.l;
-  // body: silver, long edges rounded; the bay is a shallow recess between two rails
-  const prof = [[0, .3], [.12, .1], [.35, 0], [W - .35, 0], [W - .12, .1], [W, .3], [W, M.h - .35], [W - .12, M.h - .12], [W - .4, M.h], [.4, M.h], [.12, M.h - .12], [0, M.h - .35]];
-  const A = prof.map(([x, z]) => [X + x, Y, z0 + z]), B = prof.map(([x, z]) => [X + x, Y + L, z0 + z]);
-  let s = loft(A, B, n => toneI(n, STEELM)) + (vis([0,1,0]) ? shape(B, toneI([0,1,0], STEELM), .6) : vis([0,-1,0]) ? shape(A, toneI([0,-1,0], STEELM), .6) : '') + hullInk([...A, ...B], 1.6);
-  s += shape(on(PZ(z1 + .02), rrUV(X + .75, Y + 1.15, X + W - .75, Y + L - .35, .35)), '#2b2523', .6);
-  // hinge end: two knuckles, the light bar with five LEDs (blue once it has power), the USB-C socket and lead
-  for (const u of [.95, W - 1.75]) s += box(X + u, Y + .25, z1, X + u + .8, Y + .95, z1 + .3, LIDK, toneI, .4);
-  s += box(X + 1.85, Y + .2, z1 - .05, X + W - 1.85, Y + .95, z1 + .12, matOf('#c9ced0'), toneI, .4);
-  for (let i = 0; i < 5; i++) s += shape(on(PZ(z1 + .14), rrUV(X + 2.02 + i*.3, Y + .32, X + 2.22 + i*.3, Y + .82, .09, 3)), '#3d7bff', .25);
-  s += box(X + W/2 - .6, Y - 1.2, z0 + .3, X + W/2 + .6, Y, z0 + .9, DARK2, toneI, .5);
-  put([X + W/2, Y + L/2, z0 + .6], s, [[X, Y - 1.2, z0], [X + W, Y + L, z1 + .05]]);
-  // the flow cell: on the bench beside the device, then over the bay, down, and forward under the clip
-  const t = st.fcT, a1 = ease(c01(t/.55)), a2 = ease(c01((t - .55)/.25)), a3 = ease(c01((t - .8)/.2));
-  const fx = X + W + 2.2 + (X + (W - FCW)/2 - (X + W + 2.2))*a1, fy = Y + 1.2 + .45*a3, fz = z0 + (z1 + 1.6 - z0)*Math.sin(Math.PI/2*a1) - 1.55*a2;
-  put([fx + FCW/2, fy + FCLN/2, fz + .4], miniFlowCell(fx, fy, fz, st.run), [[fx, fy, fz], [fx + FCW, fy + FCLN, fz + .75]]);
-  // the steel clip at the far end: the flow cell's array end goes under it
-  { const cz = z1 + .72; let c = box(X + 1.55, Y + L - 1.55, cz, X + W - 1.55, Y + L - .55, cz + .1, STEELM, toneI, .6) + box(X + 2.2, Y + L - .58, z1, X + W - 2.2, Y + L - .3, cz + .22, LIDK, toneI, .4);
-    c += flat(X + W/2 + .2, Y + L - 1.05, cz + .12, 'MinION', .42, '#3d3935');
-    put([X + W/2, Y + L - 1.5, cz + .5], c, [[X + 1.55, Y + L - 1.55, cz], [X + W - 1.55, Y + L - .3, cz + .25]]); }
-  // the lid: black, hinged at the USB-C end, opening upward; the wheel logo on top
-  { const a = st.lid*100*Math.PI/180, lz = z1 + .95, pr = [[0, 0], [L - 1.05, 0], [L - 1.05, .22], [0, .22]].map(([dy, dz]) => [Y + .6 + dy*Math.cos(a) - dz*Math.sin(a), lz + dy*Math.sin(a) + dz*Math.cos(a)]);
-    const LA = pr.map(([y, z]) => [X + .5, y, z]), LBk = pr.map(([y, z]) => [X + W - .5, y, z]);
-    let lid = loft(LA, LBk, n => toneI(n, LIDK)) + (vis([1,0,0]) ? shape(LBk, toneI([1,0,0], LIDK), .6) : vis([-1,0,0]) ? shape(LA, toneI([-1,0,0], LIDK), .6) : '') + hullInk([...LA, ...LBk], 1.1);
-    if (st.lid < .05 && vis([0,0,1])) lid += `<path d="${pd(on(PZ(lz + .24), ellUV(X + W/2, Y + L/2, .85, .85, 20)))}" fill="none" stroke="#f2efe7" ${mu(.42)} stroke-dasharray=".62 .3"/>`;
-    for (const u of [.5, W - .9]) lid += box(X + u, Y + .3, z1 + .3, X + u + .4, Y + .9, lz + .2, LIDK, toneI, .3);
-    put([X + W/2, Y + 5, z1 + 3], (k > 0 ? `<g opacity="${f(1 - .8*k)}">${lid}</g>` : lid), bbOf([...LA, ...LBk])); }
-  put0([X + W/2, Y + L/2, 2.02], flat(87, Y + L/2, 2.03, 'MinION DRAWN 2.4x LARGER', 1.5, '#857d6e') + flat(89.6, Y + L/2, 2.03, 'THAN THE PromethION', 1.5, '#857d6e'), [[85, Y - 12, 2], [91, Y + 24, 2.05]]);
-  // laptop running MinKNOW
-  const LP = { x0: M.x0 + 12, y0: M.y0 - 32, w: 22, d: 15 };
-  let lap = box(LP.x0, LP.y0, 2, LP.x0 + LP.w, LP.y0 + LP.d, 3.2, SHELL, toneI, 1) + shape(on(PZ(3.23), rectUV(LP.x0 + 2, LP.y0 + 2, LP.x0 + LP.w - 2, LP.y0 + LP.d - 3)), '#4a5057', .4);
-  const scr = [[LP.x0, LP.y0, 3.2], [LP.x0 + LP.w, LP.y0, 3.2], [LP.x0 + LP.w, LP.y0 - 6, 16], [LP.x0, LP.y0 - 6, 16]];
-  lap += shape(scr, '#3d3935', 1) + shape(scr.map((p, i) => [p[0] + (i === 0 || i === 3 ? 1 : -1), p[1] + (i < 2 ? -.4 : .4), p[2] + (i < 2 ? .8 : -.8)]), '#1d2a26', .5);
-  if (facing([0,-1,0]) || facing([0,0,1])){ const T = (dz, str, size, col = '#8af0ae') => { const q = P(LP.x0 + LP.w/2, LP.y0 - 6*(dz/13), 3.2 + dz); return `<text transform="${txM(q, Dv(1,0,0), Dv(0, .42, -.9))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="700">${str}</text>`; };
-    lap += T(10.5, 'MinKNOW', 1.6) + T(8, st.run ? 'SEQUENCING  . 1392 PORES ACTIVE' : st.fc ? 'FLOW CELL CHECK: 1420 PORES' : 'NO FLOW CELL', 1.1, '#5fae82') + T(5.8, st.run ? `${(st.gb).toFixed(1)} Gb  .  READ N50 18 kb` : 'DORADO BASECALLING ON THIS LAPTOP', 1.1, '#5fae82'); }
-  { const u0 = SW([X + W/2, Y - 1.2, z0 + .6]), cord = [u0, [u0[0], u0[1] - 5, 2.3], [u0[0] + 6, LP.y0 + LP.d + 4, 2.3], [LP.x0 + 3, LP.y0 + LP.d + 2, 2.3], [LP.x0 + 3, LP.y0 + LP.d, 2.5]];
-    put0(cord[2], `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(1.6)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(.9)} stroke-linecap="round" stroke-linejoin="round"/>`, [[Math.min(u0[0], LP.x0) - 1, LP.y0 + LP.d, 2], [u0[0] + 7, u0[1], 2.6]]); }
-  put0([LP.x0 + LP.w/2, LP.y0 + 4, 6], lap, [[LP.x0, LP.y0 - 6, 2], [LP.x0 + LP.w, LP.y0 + LP.d, 16.2]]);
-  return items;
+/* ---------- the flow cell: its own frame (u across, v along from the clip end, w up; millimetres), turned over about its long axis ---------- */
+const FW = 32.6, FL = 110, HB = 4.6, FH = 6.2, FK = 1.5; let FX = 108, FY = 182, FZ = 2;      // base to HB, clear lid to FH; drawn FK times life size
+let PHI = 0, TILT = 0;                                                                 // PHI: 0 = face up, PI = underside up. TILT: far end lifted, pivoting on the clip-end bottom edge
+const T = (u, v, w) => { const c = Math.cos(PHI), s = Math.sin(PHI), du = u - FW/2, dw = w - FH/2, ct = Math.cos(TILT), sn = Math.sin(TILT), a = FK*v, h = FK*(FH/2 + du*s + dw*c + (FW - FH)/2*Math.abs(s));
+  return [FX + FK*(FW/2 - du*c + dw*s), FY - (a*ct - h*sn), FZ + a*sn + h*ct]; };
+const TV = (du, dv, dw) => { const c = Math.cos(PHI), s = Math.sin(PHI), ct = Math.cos(TILT), sn = Math.sin(TILT), h = du*s + dw*c; return [-(du*c - dw*s), -(dv*ct - h*sn), dv*sn + h*ct]; };   // a direction in the flow cell's frame
+const topUp = () => vis(TV(0, 0, 1)), botUp = () => vis(TV(0, 0, -1));
+const onF = (uv, w) => uv.map(([u, v]) => T(u, v, w));
+const cen3 = pts => pts.reduce((a, p) => add(a, p), [0, 0, 0]).map(v => v/pts.length);
+// a slab between two rings (any orientation): sides, whichever cap faces the viewer, outline
+function slab(A, B, m, w = .8, capFill = null){ let s = loft(A, B, n => toneI(n, m)); const ca = cen3(A), cb = cen3(B);
+  for (const [Q, o] of [[A, sub(ca, cb)], [B, sub(cb, ca)]]){ if (Math.hypot(...o) < 1e-6) continue; const n = norm(o); if (vis(n)) s += fill(pd(Q), capFill || toneI(n, m)) + (w ? ink(pd(Q), w*.8) : ''); }
+  return s + (w ? hullInk([...A, ...B], w) : ''); }
+const prism = (uv, w0, w1, m, w = .8, capFill = null) => slab(onF(uv, w0), onF(uv, w1), m, w, capFill);
+// text lying on the top (or underside) of the flow cell, read along its length like the printing on the real one
+const ftext = (u, v, w, str, size, col, under = false) => `<text transform="${txM(P(...T(u, v, w)), Dv(...TV(0, -1, 0)), Dv(...TV(under ? -1 : 1, 0, 0)))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em">${str}</text>`;
+// a channel of constant width along a polyline, as one filled outline (rectangles + round joints, all wound the same way)
+function bandD(pts, wid, w){ let d = ''; const r = wid/2;
+  for (let i = 0; i < pts.length; i++){ d += pd(onF(ellUV(pts[i][0], pts[i][1], r, r, 12), w));
+    if (i){ const a = pts[i - 1], b = pts[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1])/L2*r, (b[0] - a[0])/L2*r];
+      d += pd(onF([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]], w)); } }
+  return d; }
+function cutPath(pts, t){ if (t <= 0) return []; const out = [pts[0]]; let tot = 0; for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+  let left = tot*Math.min(1, t); for (let i = 1; i < pts.length; i++){ const a = pts[i - 1], b = pts[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 >= left){ out.push([a[0] + (b[0] - a[0])*left/L2, a[1] + (b[1] - a[1])*left/L2]); return out; } out.push(b); left -= L2; }
+  return out; }
+// layout, measured off the photographs
+const ARR = { u0: 12.6, u1: 20.9, v0: 12.5, v1: 30.5 }, FRAME = { u0: 11.6, u1: 21.9, v0: 10.3, v1: 31.6 };
+const PPU = [26, 66], PIV = [13.3, 66], SPU = [16.75, 28.6], WPU = [[4.2, 70.8], [4, 105.6]];      // waste port 1 beside the priming port cover, on the side away from the priming port; waste port 2 in the far corner (ONT's part diagram)
+const INLET = [PPU, [20.5, 60.5], [16.75, 56.5], [16.75, 31]], RETURN = [[16.75, 12], [16.75, 7.6], [7, 7.6], [7, 66], [4.2, 70.8], [5.5, 77]];
+const SERP = [[5.5, 77], [27, 77], [27, 86], [5.5, 86], [5.5, 95], [27, 95], [27, 104], [8, 104], [4, 105.6]];
+const SCREWS = [[2.8, 2.9], [29.8, 2.9], [3.7, 30.6], [28.9, 30.6], [3.7, 59], [28.9, 59]];
+const LEN = pts => { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return t; };
+const L1 = LEN(INLET), L2 = 19, L3 = LEN(RETURN);
+const wPt = (uv, w = FH) => { const k = PHI, k2 = TILT; PHI = 0; TILT = 0; const p = T(uv[0], uv[1], w); PHI = k; TILT = k2; return p; };   // where a point is with the flow cell face up and level
+const MATRIX = Array.from({length:100}, (_, i) => { const x = i % 10, y = (i/10) | 0; return x === 0 || y === 9 || ((x*7 + y*13 + x*y*3) % 5 < 2 && (x + y) % 2 === 0) || (y === 0 && x % 2 === 0) || (x === 9 && y % 2 === 1) || ((x*x + y*5) % 7 === 1); });
+/* the light shield, traced from ONT's loading diagrams: a plate with a straight leading edge that goes against the clip,
+   waisted sides, two feet, and between the feet an arched notch that clears the SpotON cover */
+const SHIELD = [[3.5, 8.5], [29.1, 8.5], [30.6, 10], [30.6, 24], [29, 25.5], [29, 29], [31.2, 30.5], [31.2, 38.5], [29.7, 40], [22.5, 40], [21.5, 39], [21.5, 31], [20.8, 28], [19, 25.6], [16.75, 24.5], [14.5, 25.6], [12.7, 28], [12, 31], [12, 39], [11, 40], [2.9, 40], [1.4, 38.5], [1.4, 30.5], [3.6, 29], [3.6, 25.5], [2, 24], [2, 10]];
+
+/* ---------- the MinION Mk1D (about 125 x 55 x 13 mm, drawn at the flow cell's scale) ---------- */
+const DV = { x0: 16, x1: 98.5, y0: 14, y1: 201.5, z0: 2, z1: 21.5, bx0: 31.8, bx1: 82.7, by0: 21, by1: 194.5, bz: 11.2 };   // hinge and USB-C at y0 (far), clip at y1 (near)
+const SHX = 22, SHY = 264, BENCH = [108, 182, 2], BAY = [32.8, 192.5, DV.bz], LIDOPEN = 97*Math.PI/180;
+const STEELM = matOf('#c9ced0'), LIDK = { l:'#3a3634', m:'#262321', d:'#141211' };
+/* where the flow cell is. It cannot go in flat: it is held at an angle, its array end is slid in under the clip, then the
+   other end is lowered into the bay */
+const TILT0 = 15*Math.PI/180, INBAY = .46;
+function setPlace(st){ const t = st.ins, e = (a, b) => ease(c01((t - a)/(b - a))), a0 = e(0, .16), a1 = e(.16, INBAY), a2 = e(INBAY, .64), a3 = e(.64, .84), a4 = e(.84, 1);
+  FX = BENCH[0] + (BAY[0] - BENCH[0])*a1; FY = BENCH[1] + (BAY[1] - 13 - BENCH[1])*a1 + 13*a3; FZ = BENCH[2] + 34*a0 - (34 + BENCH[2] - BAY[2] - 1.2)*a2 - 1.2*a4; TILT = TILT0*(a0 - .4*a3 - .6*a4); }
+// the lid is as long as the device and stands a little past upright while it is open
+const lidPts = a => [[0, 0], [184, 0], [184, 3], [0, 3]].map(([d, n]) => [DV.y0 + 1 + d*Math.cos(a) - n*Math.sin(a), DV.z1 + 1.4 + d*Math.sin(a) + n*Math.cos(a)]);
+function device(st, fcS, pipS){
+  const D = DV, parts = [], wall = (far, x0, y0, x1, y1) => parts.push({ far, at: [(x0 + x1)/2, (y0 + y1)/2, D.z1], svg: box(x0, y0, D.z0, x1, y1, D.z1, STEELM, toneI, 1.1) });
+  wall(vis([1,0,0]), D.x0, D.y0, D.bx0, D.y1); wall(vis([-1,0,0]), D.bx1, D.y0, D.x1, D.y1); wall(vis([0,1,0]), D.bx0, D.y0, D.bx1, D.by0); wall(vis([0,-1,0]), D.bx0, D.by1, D.bx1, D.y1);
+  const ord = f2 => parts.filter(p => p.far === f2).sort((p, q) => depthOf(p.at) - depthOf(q.at)).map(p => p.svg).join('');
+  // bay floor: dark, with the thermal plate that meets the heat pad and the row of contact pins
+  let s = box(D.bx0, D.by0, D.z0, D.bx1, D.by1, D.bz, matOf('#3a3634'), toneI, .6), z = D.bz + .03, U = u => BAY[0] + FK*(FW - u), V = v => BAY[1] - FK*v;
+  s += shape(on(PZ(z), rrUV(U(10), V(14), U(22.6), V(33.5), 1)), '#b9bfc1', .6) + shape(on(PZ(z), rectUV(U(9.2), V(42.6), U(23.2), V(49))), '#1d2b24', .4);
+  let g = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 20; j++) g += pd(on(PZ(z + .01), rectUV(U(9.6 + j*.66), V(43.2 + i*3), U(10 + j*.66), V(45.4 + i*3)))); s += fill(g, '#d9b44a');
+  s += ord(true) + fcS + ord(false);
+  // on top: the steel clip at the far end, the light bar and hinge knuckles at the USB-C end
+  const cz = D.z1 + .25;
+  s += box(D.bx0 + 1.5, D.by1 - 10, cz, D.bx1 - 1.5, D.y1 - 1.5, cz + .8, STEEL, toneI, .7) + (vis([0,0,1]) ? flat((D.bx0 + D.bx1)/2, D.y1 - 6.6, cz + .83, 'MinION', 2.6, '#4a5052') : '');
+  const led = st.running ? '#43c25c' : st.checkU > 0 && st.checkU < 1 ? (Math.floor(st.checkU*24) % 2 ? '#43c25c' : '#3d7bff') : st.ins >= 1 ? '#3d7bff' : '#8fa0b8';
+  for (let i = 0; i < 5; i++) s += shape(on(PZ(D.z1 + .03), rrUV(D.x0 + 3 + i*2.2, D.y0 + 1.6, D.x0 + 4.4 + i*2.2, D.by0 - 2.2, .4, 3)), led, .3);
+  for (const x of [D.bx0 + 2, D.bx1 - 8]) s += box(x, D.y0 + .4, D.z1, x + 6, D.y0 + 3.2, D.z1 + 2.2, LIDK, toneI, .5);
+  s += box((D.x0 + D.x1)/2 - 4.5, D.y0 - 5, D.z0 + 5, (D.x0 + D.x1)/2 + 4.5, D.y0, D.z0 + 9.5, DARK2, toneI, .6);   // USB-C plug
+  return s + pipS;
 }
-function minionMech(st){ const M = MI, z0 = 2; const parts = [];
-  parts.push({ box: [[M.x0 + .6, M.y0 + 1, z0 + .2], [M.x0 + M.w - .6, M.y0 + 9.8, z0 + .5]], svg: box(M.x0 + .6, M.y0 + 1, z0 + .2, M.x0 + M.w - .6, M.y0 + 9.8, z0 + .5, PCB, toneI, .5) });
-  parts.push({ box: [[M.x0 + 1.4, M.y0 + 3, z0 + .5], [M.x0 + M.w - 1.4, M.y0 + 7, z0 + .75]], svg: box(M.x0 + 1.4, M.y0 + 3, z0 + .5, M.x0 + M.w - 1.4, M.y0 + 7, z0 + .75, DARK2, toneI, .4) });   // ASIC under the array
-  parts.push({ box: [[M.x0 + 1, M.y0 + 1.2, z0 + .75], [M.x0 + M.w - 1, M.y0 + 9.6, z0 + 1.05]], svg: box(M.x0 + 1, M.y0 + 1.2, z0 + .75, M.x0 + M.w - 1, M.y0 + 9.6, z0 + 1.05, matOf('#b8bfc2'), toneI, .4) });   // Peltier + heat spreader
-  parts.push({ box: [[M.x0 + .8, M.y0 + 10.2, z0 + .3], [M.x0 + M.w - .8, M.y0 + 11.8, z0 + 1.1]], svg: box(M.x0 + .8, M.y0 + 10.2, z0 + .3, M.x0 + M.w - .8, M.y0 + 11.8, z0 + 1.1, DARK2, toneI, .4) });   // fan
-  return sqSort(parts); }
-function sqSort(parts){ parts = parts.filter(Boolean); const n = parts.length, scr = parts.map(p => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const x of [p.box[0][0], p.box[1][0]]) for (const y of [p.box[0][1], p.box[1][1]]) for (const z of [p.box[0][2], p.box[1][2]]){ const q = P(x, y, z); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return [x0, y0, x1, y1]; });
-  const dep = parts.map(p => depthOf(boxMid(p.box))), after = parts.map(() => []), need = new Array(n).fill(0);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++){ const a = scr[i], b = scr[j]; if (a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]) continue; const o = sepOrder(parts[i], parts[j]); if (o < 0){ after[i].push(j); need[j]++; } else if (o > 0){ after[j].push(i); need[i]++; } }
-  const done = new Array(n).fill(false); let out = ''; for (let c = 0; c < n; c++){ let best = -1, free = false; for (let i = 0; i < n; i++){ if (done[i]) continue; const fr = need[i] === 0; if (best < 0 || (fr && !free) || (fr === free && dep[i] < dep[best])){ best = i; free = fr; } } done[best] = true; out += parts[best].svg; for (const j of after[best]) need[j]--; } return out; }
+function lidSVG(st){ const pr = lidPts(st.lid*LIDOPEN), A = pr.map(([y, z]) => [DV.x0 + .8, y, z]), B = pr.map(([y, z]) => [DV.x1 - .8, y, z]);
+  let s = loft(A, B, n => toneI(n, LIDK)) + (vis([1,0,0]) ? shape(B, toneI([1,0,0], LIDK), .7) : vis([-1,0,0]) ? shape(A, toneI([-1,0,0], LIDK), .7) : '') + hullInk([...A, ...B], 1.3);
+  return { svg: `<g opacity="${f(st.lid > .5 ? 1 : .42 + 1.16*st.lid)}">${s}</g>`, box: bbOf([...A, ...B]) }; }
+const bbOf = pts => [[0, 1, 2].map(i => Math.min(...pts.map(p => p[i]))), [0, 1, 2].map(i => Math.max(...pts.map(p => p[i])))];
 
-/* ---------- PromethION 24: a cabinet with a 6 x 4 field of flow cell positions under a lid, and a compute tower ---------- */
-const OUTP = () => rrUV(PR.y0, 2, PR.y0 + PR.d, 2 + PR.h, 2);
-function promethion(st, m, k){
-  const X0 = PR.x0, X1 = PR.x0 + PR.w, items = [], put = (at, svg, box2) => items.push({ at, svg, box: box2 });
-  let s = (facing([1,0,0]) ? fill(pd(on(PX(X1), OUTP())), tone([1,0,0], m)) : '') + (facing([-1,0,0]) ? fill(pd(on(PX(X0), OUTP())), tone([-1,0,0], m)) : '') + extrude(OUTP(), X0, X1, m);
-  if (facing([1,0,0])){ s += shape(on(PX(X1 + .12), rrUV(PR.y0 + 3, 20, PR.y0 + PR.d - 3, 40, 1.2)), '#3d3935', .9) + fill(pd(on(PX(X1 + .2), rectUV(PR.y0 + 4, 21, PR.y0 + PR.d - 4, 39))), '#1d2a26');
-    const T = (y, z, str, size, col = '#8af0ae') => tx(X1 + .3, y, z, str, size, col, 700), act = st.p24.filter(Boolean).length;
-    s += T(PR.y0 + PR.d/2, 36.5, 'PromethION 24 . MinKNOW', 1.5) + T(PR.y0 + PR.d/2, 33.5, act ? `${act} FLOW CELLS RUNNING` : 'LOAD FLOW CELLS', 1.3, '#5fae82') + T(PR.y0 + PR.d/2, 30.5, act ? `${(st.gbP).toFixed(0)} Gb SO FAR . 72 h RUNS` : 'EACH POSITION INDEPENDENT', 1.2, '#5fae82') + T(PR.y0 + PR.d/2, 27.5, 'GPU BASECALLING ONBOARD', 1.2, '#5fae82');
-    for (let i = 0; i < 24; i++){ const y = PR.y0 + 6 + (i % 6)*5.6, z = 15 - ((i / 6) | 0)*3.2; s += shape(on(PX(X1 + .12), rrUV(y, z, y + 4, z + 1.6, .4)), st.p24[i] ? '#43c25c' : '#c9c1b2', .4); }
-    s += tx(X1 + .3, PR.y0 + PR.d/2, 4, '24 POSITIONS . 1 FLOW CELL EACH', 1.1, '#857d6e', 700); }
-  if (facing([-1,0,0])){ let v = ''; for (let z = 6; z <= 40; z += 2.5) v += pd([[X0 - .2, PR.y0 + 5, z], [X0 - .2, PR.y0 + PR.d - 5, z]], false); s += `<path d="${v}" fill="none" stroke="${INK}" stroke-width="1.1" opacity=".7"/>`; }
-  if (facing([0,1,0])) s += txY((X0 + X1)/2, PR.y0 + PR.d + .2, 25, 'PromethION 24', 3.4, mix(tone([0,1,0], m), '#000000', .45), 800);
-  s += hullInk([...on(PX(X0), OUTP()), ...on(PX(X1), OUTP())], 2.6);
-  if (k > 0) s = xrGhost(s, '', k, OUTP(), X0, X1, m) + `<g opacity="${f(k)}">${promMech(st)}</g>`;
-  put([(X0 + X1)/2, PR.y0 + PR.d/2, 20], s, [[X0, PR.y0, 2], [X1, PR.y0 + PR.d, 2 + PR.h]]);
-  // top: the lid over the flow cell field; flow cells visible when open
-  const zt = 2 + PR.h; let top = '';
-  for (let i = 0; i < 24; i++){ const x = X0 + 5 + ((i / 6) | 0)*7.5, y = PR.y0 + 4 + (i % 6)*6.4; top += shape(on(PZ(zt + .03), rrUV(x, y, x + 5.5, y + 5, .5)), '#3d3935', .5);
-    if (st.p24[i]) top += box(x + .4, y + .4, zt + .03, x + 5.1, y + 4.6, zt + .6, FCM, toneI, .4) + shape(on(PZ(zt + .64), rectUV(x + 1.5, y + 1.3, x + 4, y + 3.7)), st.run24 ? '#43c25c' : '#7f8ea0', .3); }
-  put([(X0 + X1)/2, PR.y0 + PR.d/2, zt + .3], top, [[X0, PR.y0, zt], [X1, PR.y0 + PR.d, zt + .7]]);
-  { const a = st.lid24*70*Math.PI/180, pr = [[0, 0], [PR.w - 2, 0], [PR.w - 2, .8], [0, .8]].map(([dx, dz]) => [X0 + 1 + dx*Math.cos(a) - dz*Math.sin(a), zt + .8 + dx*Math.sin(a) + dz*Math.cos(a)]);   // hinged at the back (x = X0)
-    put([(X0 + X1)/2, PR.y0 + PR.d/2, zt + 4], (k > 0 ? `<g opacity="${f(1 - .8*k)}">` : '') + sqPrismY(pr, PR.y0 + 1, PR.y0 + PR.d - 1, LIDM, 1.1) + (k > 0 ? '</g>' : ''), bbOf([...pr.map(([x, z]) => [x, PR.y0 + 1, z]), ...pr.map(([x, z]) => [x, PR.y0 + PR.d - 1, z])])); }
-  return items;
+const screw = (u, v, w, r, m = TAB) => prism(ellUV(u, v, r, r, 12), w, w + .5, m, .5) + (topUp() ? `<path d="${pd(onF([[u - r*.55, v], [u + r*.55, v]], w + .52), false)}${pd(onF([[u, v - r*.55], [u, v + r*.55]], w + .52), false)}" fill="none" stroke="#8d8a84" stroke-width=".5" stroke-linecap="round"/>` : '');
+function fcTop(st){
+  const z = HB + .02, lit = st.running; let s = '';
+  // channels moulded into the black base, seen through the clear lid
+  s += fill(bandD(INLET, 5, z) + bandD(RETURN, 3, z) + bandD(SERP, 5.6, z), '#141211');
+  // liquid: storage buffer as shipped; the priming mix advances from the priming port, over the array, round the return
+  // channel, and pushes the storage buffer on into the waste channel
+  const d = st.front*(L1 + L2 + L3), sf = st.serp, aP = c01((d - L1)/L2), STORE = st.baseCol || STORE0, PMIX = st.frontCol || PMIX0;
+  s += `<g opacity=".8">${fill(bandD(INLET, 4.2, z + .01) + bandD(RETURN, 2.3, z + .01), STORE)}`;
+  if (d > 0) s += fill(bandD(cutPath(INLET, d/L1), 4.2, z + .012), PMIX);
+  if (d > L1 + L2) s += fill(bandD(cutPath(RETURN, (d - L1 - L2)/L3), 2.3, z + .012), PMIX);
+  if (sf > 0) s += st.serpCol ? fill(bandD(cutPath(SERP, sf), 4.8, z + .01), st.serpCol) : fill(bandD(cutPath(SERP, sf), 4.8, z + .01), STORE) + (sf > .12 ? fill(bandD(cutPath(SERP, sf - .12), 4.8, z + .012), PMIX) : '');
+  s += '</g>';
+  // sensor array: metal frame, the gold chip, its wells (one mark = one channel of four wells)
+  s += shape(onF(rrUV(FRAME.u0, FRAME.v0, FRAME.u1, FRAME.v1, .6), z + .02), '#aab0b1', .6) + shape(onF(rectUV(ARR.u0, ARR.v0, ARR.u1, ARR.v1), z + .03), '#cdb057', .5);
+  let g = ''; for (let i = 0; i < 16; i++) for (let j = 0; j < 32; j++){ const U = ARR.u0 + .26 + i*.5185, V = ARR.v0 + .28 + j*.5625; g += pd(onF(rectUV(U - .15, V - .17, U + .15, V + .17), z + .04)); }
+  s += fill(g, lit ? '#2f9e48' : '#8f7426', lit ? 'opacity=".95"' : 'opacity=".75"');
+  const ar = (v0, v1, col, op) => `<g opacity="${f(op)}">${fill(pd(onF(rectUV(ARR.u0, Math.max(ARR.v0, v0), ARR.u1, Math.min(ARR.v1, v1)), z + .05)), col)}</g>`;
+  s += ar(ARR.v0, ARR.v1, STORE, .38) + (aP > 0 ? ar(ARR.v1 - aP*(ARR.v1 - ARR.v0), ARR.v1, PMIX, .5) : '') + (st.libOn > 0 ? ar(ARR.v0, ARR.v1, LIBC, .5*st.libOn) : '');
+  if (st.checkU > 0 && st.checkU < 1){ const v = ARR.v0 + (ARR.v1 - ARR.v0)*((st.checkU*5) % 1); s += ar(v - 1.2, v + 1.2, '#43c25c', .8); }                     // the check sweeps the channels
+  if (st.shim > 0 && st.shim < 1) for (let k2 = 0; k2 < 3; k2++){ const v = ARR.v1 - (ARR.v1 - ARR.v0)*((st.shim*4 + k2/3) % 1); s += ar(v - .5, v + .5, '#ffffff', .7); }   // flow passing over the array
+  if (st.pulse > 0 && st.pulse < 1){ const v = SPU[1] - (SPU[1] - ARR.v0)*st.pulse; s += ar(v - 1.5, v + 1.5, LIBC, .9*(1 - st.pulse*.5)); }                     // a drop of library spreading from the port
+  // SpotON sample port and priming port: holes into the chamber, seen through the lid
+  s += shape(onF(ellUV(SPU[0], SPU[1], 1.9, 1.9, 14), z + .06), '#1f1c1b', .5) + shape(onF(ellUV(SPU[0], SPU[1], 1, 1, 10), z + .07), st.libOn > 0 && !done(st, 'close') ? LIBC : '#6f6a63', .4);
+  s += shape(onF(ellUV(PPU[0], PPU[1], 2.1, 2.1, 14), z + .06), '#8f989b', .5) + shape(onF(ellUV(PPU[0], PPU[1], 1.05, 1.05, 10), z + .07), '#141211', .4);
+  // the air bubble that sits by the priming port after shipping; drawing back pulls it to the port and out
+  if (st.bubble > 0){ const b = st.bubble, c = [PPU[0] + (22.6 - PPU[0])*b, PPU[1] + (62.6 - PPU[1])*b]; s += shape(onF(ellUV(c[0], c[1], 1.9*(.35 + .65*b), 1.3*(.35 + .65*b), 12), z + .08), '#ffffff', .5); }
+  for (const w of WPU) s += shape(onF(ellUV(w[0], w[1], .9, .9, 10), z + .06), '#6f6a63', .4);
+  // printing: data matrix code, pore-version sticker, flow cell ID
+  s += shape(onF(rectUV(23.3, 10.4, 29.5, 16.6), z + .02), '#f6f2e6', .4); g = '';
+  MATRIX.forEach((on2, i) => { if (on2){ const U = 23.6 + (i % 10)*.56, V = 10.7 + ((i/10) | 0)*.56; g += pd(onF(rectUV(U, V, U + .56, V + .56), z + .03)); } }); s += fill(g, '#141211');
+  s += shape(onF(ellUV(27.2, 20.6, 3.3, 3.3, 18), z + .02), '#fbfaf3', .5) + ftext(26.7, 20.6, z + .03, 'R10.4.1', 1.75, INK);
+  s += ftext(27.6, 45.5, z + .02, 'FBH12345', 3.4, '#f2efe7');
+  return s;
 }
-function promMech(st){ const X0 = PR.x0, X1 = PR.x0 + PR.w, parts = []; const bx = (a, b, c, d, e, g, m, w = .7) => parts.push({ box: [[a, b, c], [d, e, g]], svg: box(a, b, c, d, e, g, m, toneI, w) });
-  bx(X0 + 2, PR.y0 + 2, 2 + PR.h - 6, X1 - 2, PR.y0 + PR.d - 2, 2 + PR.h - 4.5, matOf('#b8bfc2'));                      // heated block under the 24 positions
-  for (let i = 0; i < 4; i++) bx(X0 + 5 + i*7.5, PR.y0 + 3, 2 + PR.h - 10, X0 + 11 + i*7.5, PR.y0 + PR.d - 3, 2 + PR.h - 6.2, DARK2, .5);   // ASIC boards per column
-  bx(X0 + 3, PR.y0 + 3, 4, X0 + 20, PR.y0 + 18, 26, matOf('#2f3a44'));                                                   // GPU compute
-  bx(X0 + 3, PR.y0 + PR.d - 18, 4, X0 + 18, PR.y0 + PR.d - 3, 14, matOf('#8fa6b8'));                                     // chiller / fans
-  bx(X0 + 24, PR.y0 + 4, 4, X1 - 3, PR.y0 + 16, 12, matOf('#b8bfc2'));                                                   // power supply
-  parts.push({ box: [[X0 + .4, PR.y0 + 4, 14], [X0 + 1.2, PR.y0 + PR.d - 4, 30]], svg: shape(on(PX(X0 + 1), rectUV(PR.y0 + 4, 14, PR.y0 + PR.d - 4, 30)), PCB.m, .7) });
-  return sqSort(parts); }
+// the shield is drawn as its own outline (sides, top, inked edge), not as the box around it
+const shieldSlab = (pts, th = 1) => { const B = pts.map(p => add(p, [0, 0, th])); return loft(pts, B, n => toneI(n, TAB)) + ink(pd(pts), .6) + shape(B, toneI([0, 0, 1], TAB), .9); };
+function fcAbove(st, pip){
+  const z = FH + .02; let s = '';
+  for (const [u, v] of SCREWS) s += screw(u, v, z - .3, 1.45);
+  // small window over the inlet channel, with a pinhole
+  s += `<g opacity=".85">${shape(onF(rrUV(12, 54.7, 21, 58.3, 1), z), '#9aa1a6', .5)}</g>` + fill(pd(onF(ellUV(17.2, 56.3, .45, .45, 8), z + .01)), '#141211');
+  // priming port: its mouth in the lid, under a cover plate that pivots clockwise on its screw (wheel logo over the port)
+  if (st.ppCover > .2) s += shape(onF(ellUV(PPU[0], PPU[1], 1.7, 1.7, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(PPU[0], PPU[1], .85, .85, 10), z + .01)), '#141211');
+  { const a = st.ppCover*Math.PI/2, c = Math.cos(a), sn = Math.sin(a), R2 = ([p, q]) => [PIV[0] + p*c - q*sn, PIV[1] + p*sn + q*c];
+    const plate = [...arcUV(-2.4, -2.1, 1.6, 180, 270, 4), ...arcUV(16.6, -2.1, 1.6, 270, 360, 4), ...arcUV(16.6, 2.1, 1.6, 0, 90, 4), ...arcUV(-2.4, 2.1, 1.6, 90, 180, 4)].map(R2), dz = -.5*(st.press || 0);
+    s += prism(plate, z + dz, z + 1.1 + dz, TAB, .8) + screw(PIV[0], PIV[1], z + 1.1 + dz, 2.2, BLK);
+    if (topUp()){ const lc = R2([12.7, 0]); s += `<path d="${pd(onF(ellUV(lc[0], lc[1], 1.7, 1.7, 16), z + 1.13 + dz))}" fill="none" stroke="#6f6a63" stroke-width="1.5" stroke-dasharray="1.6 .9"/>`;
+      if (st.press > 0) s += `<path d="${pd(onF(ellUV(lc[0], lc[1], 2.2 + 2.5*st.press, 2.2 + 2.5*st.press, 18), z + 1.14))}" fill="none" stroke="var(--accent,#f4b829)" stroke-width="${f(2.2*(1 - .5*st.press))}"/>`; } }
+  if (pip && pip.at === 'pp') s += pipSVG(pip);
+  // SpotON sample port cover: the foot (arrow sticker) stays stuck down; the tab hinges up along its edge, bung underneath
+  s += prism(rectUV(3.2, 45.6, 12.5, 51), z, z + .35, TAB, .6);
+  if (topUp()) s += fill(pd(onF(rectUV(6.2, 46.9, 7.4, 49.7), z + .37)) + pd(onF(rectUV(8, 47.6, 8.5, 49), z + .37)) + pd(onF(rectUV(8.9, 47.6, 9.4, 49), z + .37)) + pd(onF([[10, 47.7], [11.2, 47.7], [11.2, 47], [12.2, 48.3], [11.2, 49.6], [11.2, 48.9], [10, 48.9]], z + .37)), '#f6f2e6');
+  { const a = st.spCover*1.75, c = Math.cos(a), sn = Math.sin(a), hu = 12.5, TT = (u, v, dw) => T(hu + (u - hu)*c - dw*sn, v, z + (u - hu)*sn + dw*c);
+    const out = [[12.5, 28.6], [SPU[0], 25.2], [21, 28.6], [21, 51], [12.5, 51]], A = out.map(([u, v]) => TT(u, v, 0)), B = out.map(([u, v]) => TT(u, v, .9));
+    let tab = slab(A, B, TAB, .8), port = '';
+    if (st.spCover < .04 && topUp()) tab += ftext(17.5, 40, z + .93, 'SpotON', 2.9, '#f2efe7');
+    if (st.spCover > .3){ const bung = ellUV(SPU[0], SPU[1], 1.1, 1.1, 10); tab += slab(bung.map(([u, v]) => TT(u, v, 0)), bung.map(([u, v]) => TT(u, v, -1.1)), BLK, .5);
+      // the open port: its mouth in the lid, a dome of liquid when a drop sits on it, and the tip held above
+      port = shape(onF(ellUV(SPU[0], SPU[1], 1.5, 1.5, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(SPU[0], SPU[1], .8, .8, 10), z + .01)), st.libOn > 0 ? LIBC : '#141211');
+      if (st.dome > 0){ const q = P(...T(SPU[0], SPU[1], z + .5*st.dome)), r = FK*(1 + 1.3*st.dome)*KQ; port += `<ellipse cx="${f(q[0])}" cy="${f(q[1])}" rx="${f(r)}" ry="${f(r*.72)}" fill="${st.domeCol}" stroke="${INK}" stroke-width=".6"/><ellipse cx="${f(q[0] - r*.3)}" cy="${f(q[1] - r*.28)}" rx="${f(r*.25)}" ry="${f(r*.14)}" fill="#ffffff" opacity=".7"/>`; }
+      if (pip && pip.at === 'sp') port += pipSVG(pip);
+      s += depthOf(TT(16.75, 40, .45)) < depthOf(T(SPU[0], SPU[1], z + 6)) ? tab + port : port + tab; }
+    else s += tab; }
+  // the two waste ports: open holes in the lid, at either end of the waste channel
+  WPU.forEach(w => { s += shape(onF(ellUV(w[0], w[1], 1.6, 1.6, 14), z), '#cfd6d8', .6) + fill(pd(onF(ellUV(w[0], w[1], .85, .85, 10), z + .01)), '#141211'); });
+  if (pip && pip.at === 'wp') s += pipSVG(pip);
+  // light shield, once it is on: straight edge against the clip, the arch around the SpotON cover
+  if (st.shield >= 1 && topUp()) s += shieldSlab(SHIELD.map(([u, v]) => T(u, v, z + 1.1)), 1.1) + ftext(26.3, 33.5, z + 2.25, 'LIGHT SHIELD', 1.7, '#cfc8b8');
+  return s;
+}
+function fcUnder(){
+  const z = -.02; let s = shape(onF(rrUV(2, 3, 30.6, 62, 1.5), z), '#242120', .5) + shape(onF(rrUV(5, 8, 27.6, 58, .6), z - .01), '#1d2b24', .5);
+  s += shape(onF(rrUV(10, 14, 22.6, 33.5, .8), z - .3), '#55585b', .7);                                       // heat pad over the metal plate, under the array
+  let g = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 20; j++) g += pd(onF(rectUV(9.6 + j*.66, 43.2 + i*3, 10 + j*.66, 45.4 + i*3), z - .02));
+  for (const [u, v] of [[13.5, 37], [15.5, 37], [17.5, 37], [14.5, 39.3], [16.5, 39.3], [16.3, 52.5]]) g += pd(onF(ellUV(u, v, .75, .75, 8), z - .02));
+  s += shape(onF(rectUV(9.2, 42.6, 23.2, 49), z - .015), '#141211', .4) + fill(g, '#d9b44a');                 // connector pins and test pads
+  g = ''; for (const [u, v] of [[7, 11], [7, 13], [7, 30], [9, 36], [24.5, 12], [24.5, 15], [25, 30], [25, 40], [25, 52], [7.5, 52], [7.5, 55], [12, 55], [20, 55], [12, 10.5], [16, 10.5], [20, 10.5]]) g += pd(onF(rectUV(u - .7, v - .45, u + .7, v + .45), z - .02));
+  s += fill(g, '#b9bdbd');
+  // ribbed finger grip under the waste channel
+  const grip = [...arcUV(28, 71, 2.4, -90, 0, 4), ...arcUV(28.4, 106, 2.4, 0, 90, 4), ...arcUV(4.2, 106, 2.4, 90, 180, 4), ...arcUV(4.6, 71, 2.4, 180, 270, 4)];
+  s += prism(grip, -1, 0, BLK, .8);
+  for (let j = 0; j < 7; j++) s += `<path d="${pd(onF([[4.5, 76 + j*4.3], [28.1, 76 + j*4.3]], -1.02), false)}" fill="none" stroke="#141211" stroke-width=".9" stroke-linecap="round"/>`;
+  for (const [u, v] of [[3.4, 5.5], [29.2, 5.5], [3.4, 64], [29.2, 64]]) s += shape(onF(ellUV(u, v, .7, .7, 8), z), '#141211', .3);
+  return s;
+}
+function flowCellSVG(st, pip){
+  const out = rrUV(0, 0, FW, FL, 3), up = topUp();
+  let s = prism(out, 0, HB, BLK, 1.1);
+  if (up) s += fcTop(st);
+  s += `<g opacity="${up ? .3 : 1}">${prism(out, HB, FH, up ? CLEAR : BLK, .9)}</g>`;
+  if (up) s += ink(pd(onF(rrUV(1.3, 1.3, FW - 1.3, FL - 1.3, 2.2), FH + .01)), .5) + fcAbove(st, pip);
+  if (botUp()) s += fcUnder();
+  return s;
+}
+function fcBox(){ const cs = []; for (const u of [0, FW]) for (const v of [0, FL]) for (const w of [-1, FH + 2]) cs.push(T(u, v, w)); return bbOf(cs); }
 
-/* ---------- comparison card ---------- */
-function cmpCard(){ const x0 = 4, w = 110, y0 = 144, y1 = 145.2, z1 = 30; let s = box(x0, y0, 2, x0 + w, y1, z1, PAPER, toneI, 1.1);
-  if (facing([0,1,0])){ const Y = y1 + .06, T = (z, str, size, col = INK) => txY(x0 + w/2, Y, z, str, size, col, 700);
-    s += shape(on(PY(Y - .02), rectUV(x0 + .3, z1 - 4.6, x0 + w - .3, z1 - .3)), '#3d3935', .6) + T(z1 - 3.3, 'MinION Mk1D  |  PromethION 24  (same pore, same chemistry, same library)', 2, '#f6f2e6');
-    [['FLOW CELLS: 1  |  24, EACH INDEPENDENT', INK], ['FLOW CELL: 512 CHANNELS, 2048 WELLS, MIN 800 PORES  |  2675 CHANNELS, MIN 5000 PORES', INK], ['OUTPUT: TENS OF Gb PER FLOW CELL  |  ~6x A MinION FLOW CELL EACH; TERABASES PER RUN', INK],
-     ['RUN: UP TO 72 h  |  UP TO 72 h, POSITIONS START AND STOP SEPARATELY', INK], ['BASECALLING: HOST LAPTOP OR GPU  |  ONBOARD GPU TOWER', INK], ['SIZE: 55 x 13 x 125 mm, 130 g, USB-C  |  BENCHTOP CABINET + COMPUTE', INK],
-     ['ALSO: GridION (5 MinION FLOW CELLS + GPU), PromethION 2 (2 PromethION FLOW CELLS), P48', '#857d6e']].forEach((l, i) => { s += T(z1 - 8 - 2.9*i, l[0], 1.45, l[1]); }); }
+/* ---------- the pipette: clear tip with the liquid in it, shaft, body, plunger that moves, the set volume beside it ---------- */
+function pipSVG(p){ const tip = [p.x, p.y, p.z], big = p.kind === 'P1000', L = big ? 16 : 13, r1 = big ? 2.5 : 1.8, a = add(tip, [0, 0, L]), b = add(a, [0, 0, 6]), c = add(b, [0, 0, 17]), col = big ? '#3f86dd' : '#eab030';
+  let s = '';
+  if (p.liq > .01) s += rod(add(tip, [0, 0, .25]), add(tip, [0, 0, .25 + (L - .6)*p.liq]), .34, matOf(p.lcol), toneI, .3, .34 + (r1 - .5)*p.liq);
+  s += `<g opacity=".42">${rod(tip, a, .48, CLEAR, toneI, .7, r1)}</g>` + rod(a, b, r1*.82, matOf('#e6e9e9'), toneI, .7, 2.3);
+  s += rod(b, c, 3.2, matOf('#f1f2f0'), toneI, .9) + rod(add(b, [0, 0, 1]), add(b, [0, 0, 4]), 3.35, matOf(col), toneI, .6);
+  const pt = add(c, [0, 0, 1.2 + 4.6*(1 - (p.plg || 0))]); s += rod(c, pt, .9, matOf('#b9bdbd'), toneI, .5) + rod(pt, add(pt, [0, 0, 1.7]), 2.5, matOf(col), toneI, .7);
+  if (p.drop > 0) s += bead([p.x, p.y, p.z - .3 - 1.1*p.drop - (p.dropDz || 0)], 1.3*p.drop, p.lcol, .5);
+  if (p.tag){ const q = P(...add(c, [0, 0, 11])), k = INK_K, fs = 6.6*k, w = p.tag.length*fs*.62 + fs*1.4, h = fs*1.8;
+    s += `<g class="piptag"><rect x="${f(q[0] - w/2)}" y="${f(q[1] - h/2)}" width="${f(w)}" height="${f(h)}" rx="${f(h/2)}" fill="#fffdf4" stroke="${INK}" stroke-width="1.1"/><text x="${f(q[0])}" y="${f(q[1] + fs*.36)}" font-size="${f(fs)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em" fill="${INK}">${p.tag}</text></g>`; }
   return s; }
+const pipBox = p => [[p.x - 3.6, p.y - 3.6, p.z], [p.x + 3.6, p.y + 3.6, p.z + 48]];
+
+const WASHC = '#a9dca0', DILC = '#cfe3ea', WMXC = '#e8a04a', USED = mix(STORE0, PMIX0, .55);
+const TB = { wmx: [176, 252], wash: [176, 236], dil: [176, 214], stor: [176, 196] }, TZ = 2.4;
+function tubes(st){ const items = [], m = st.tb;
+  const tube = (key, h, col, name, r = 2.25) => { const [x, y] = TB[key]; let t = h > .02 ? cyl(x, y, TZ, TZ + h, r, matOf(col), toneI, .3, 14) : ''; t += `<g opacity=".5">${cyl(x, y, 2, 14, r + .45, CLEAR, toneI, .8, 16)}</g>`;
+    items.push({ at: [x, y, 8], svg: t, box: [[x - 2.8, y - 2.8, 2], [x + 2.8, y + 2.8, 14.2]] }); return flat(x - 6.5, y, 2.05, name, 1.9, '#5f6b70'); };
+  const s = tube('wmx', 1.6*m.wmx, WMXC, 'WASH MIX (WMX)', 1.5) + tube('wash', 8*m.wash, mix(DILC, WASHC, m.mixed), 'FLOW CELL WASH MIX') + tube('dil', 9*m.dil, DILC, 'WASH DILUENT (DIL)') + tube('stor', 10*m.stor, STORE0, 'STORAGE BUFFER (S)');
+  items.push({ at: [168, 224, 2.05], svg: s, box: [[162, 190, 2], [172.5, 258, 2.1]] }); return items; }
+
+/* labels: the names go in free corners of the frame. On a phone the shared numbered badges are used instead. */
+function corners(wellL, fcL){
+  if (window.LBL_U && LBL_U()) return xrCallouts([...wellL, ...fcL], [0, BX, 0, BY, 0, 50]);
+  const svgEl = document.getElementById('fig'), vb = svgEl.viewBox.baseVal, btn = document.getElementById('btns'), k = INK_K, fs = 8.6*k, hgt = fs*1.8, gap = hgt + 3*k;
+  const wOf = t => t.length*fs*.62 + fs*1.5; let s = '';
+  const pill = (c, px, py, ex, w) => { c.n = ((window.__ln || (window.__ln = {}))[c.text] || (__ln[c.text] = Object.keys(__ln).length + 1)); const [X, Y] = P(...c.at);
+    return `<g class="tag${c.on ? ' on' : ''}" data-n="${c.n}" data-t="${c.text}"><path d="M${f(X)} ${f(Y)}L${f(ex)} ${f(py)}" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="${f(X)}" cy="${f(Y)}" r="${f(1.4*k)}" fill="${INK}"/>`
+      + `<rect x="${f(px - w/2)}" y="${f(py - hgt/2)}" width="${f(w)}" height="${f(hgt)}" rx="${f(hgt/2)}" fill="${c.on ? 'var(--accent,#f4b829)' : '#fff4d6'}" stroke="${INK}" stroke-width="1.2"/>`
+      + `<text x="${f(px)}" y="${f(py + fs*.36)}" font-size="${f(fs)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" letter-spacing=".04em" fill="${INK}">${c.text}</text></g>`; };
+  // both lists sit below the board: the well's names on the right (under the well block), the others on the left
+  let xl = vb.x + 2*k; if (btn && svgEl.getScreenCTM()){ const r = btn.getBoundingClientRect(), q = new DOMPoint(r.right + 14, r.top).matrixTransform(svgEl.getScreenCTM().inverse()); xl = Math.max(xl, q.x); }
+  const col = (L, right) => { const n = L.length; if (!n) return; const x = right ? vb.x + vb.width - 2*k : xl, y0 = vb.y + vb.height - n*gap + hgt*.2 - (right ? 3*gap : 0);
+    L.slice().sort((p, q) => P(...p.at)[1] - P(...q.at)[1]).forEach((c, i) => { const w = wOf(c.text), py = y0 + i*gap; s += right ? pill(c, x - w/2, py, x - w, w) : pill(c, x + w/2, py, x + w, w); }); };
+  col(wellL, true); col(fcL, false);
+  return s;
+}
 
 let LB = [];
 function scene(st, m){
-  const k = ease(st.xr || 0), btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
-  LB = [];
-  let s = board(0, 0, BX, BY, 2, 5) + castShadow([...on(PX(PR.x0), OUTP()), ...on(PX(PR.x0 + PR.w), OUTP())], 2, btop) + castShadow(cs(SW([MI.x0, MI.y0, 2]), SW([MI.x0 + MI.w, MI.y0 + MI.l, 3.3])), 2, btop) + castShadow(cs([MI.x0 + 12, MI.y0 - 38, 2], [MI.x0 + 34, MI.y0 - 17, 16]), 2, btop) + castShadow(cs([4, 144, 2], [114, 145.2, 30]), 2, btop);
-  let mi = minion(st, m, k); if (k > 0) mi = [...mi, { at: SW([MI.x0 + 2.7, MI.y0 + 6, 2.6]), svg: big(`<g opacity="${f(k)}">${minionMech(st)}</g>`), box: [SW([MI.x0, MI.y0, 2.1]), SW([MI.x0 + MI.w, MI.y0 + MI.l, 3.2])] }];
-  s += byDepth([...promethion(st, m, k), ...mi, { box: [[4, 144, 2], [114, 145.3, 30]], svg: cmpCard(), at: [60, 144.6, 16] }]);
-  LB.push({ at: SW([MI.x0 + MI.w/2, MI.y0 + 5, 3.3 + 2.5*st.lid]), text: 'MinION LID (LIGHT-TIGHT)', on: st.lid > .05 }, { at: SW([MI.x0 + MI.w/2 + (1 - st.fcT)*(MI.w/2 + 3.8), MI.y0 + 9.5, 3.5]), text: 'MinION FLOW CELL (512 CHANNELS)', on: st.fcT > 0 && st.fcT < 1 }, { at: SW([MI.x0 + MI.w/2, MI.y0 + MI.l - 1.6, 4.1]), text: 'CLIP: HOLDS THE FLOW CELL DOWN', on: st.fcT > .8 && !st.fc }, { at: SW([MI.x0 + MI.w/2, MI.y0 + .55, 3.45]), text: 'STATUS LEDs', on: false }, { at: [MI.x0 + 23, MI.y0 - 36, 14], text: 'LAPTOP: MinKNOW + DORADO', on: st.run },
-    { at: SW([MI.x0 + MI.w/2, MI.y0 - .6, 2.6]), text: 'USB-C', on: false }, { at: [PR.x0 + PR.w, PR.y0 + PR.d/2, 32], text: 'PromethION 24 SCREEN', on: st.run24 }, { at: [PR.x0 + 12, PR.y0 + 8, 2 + PR.h + .6], text: '24 FLOW CELL POSITIONS', on: st.lid24 > .05 });
-  if (k > .6) LB.push({ at: SW([MI.x0 + 2.7, MI.y0 + 5, 2.6]), text: 'ASIC: 512 CHANNELS READ AT ONCE', on: st.run }, { at: SW([MI.x0 + 2.7, MI.y0 + 8, 3.05]), text: 'PELTIER: 10-35 C AMBIENT', on: false }, { at: [PR.x0 + 10, PR.y0 + 10, 20], text: 'GPU COMPUTE', on: st.run24 }, { at: [PR.x0 + 20, PR.y0 + PR.d/2, 2 + PR.h - 5], text: 'HEATED BLOCK + ASICs', on: st.run24 });
-  return s + xrCallouts(LB, [0, BX, 0, 100, 0, 50]);
+  const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
+  PHI = 0; setPlace(st);
+  const D = DV, inBay = st.ins >= INBAY, fcPts = []; for (const u of [0, FW]) for (const v of [0, FL]) for (const w of [0, FH]) fcPts.push(T(u, v, w));
+  const lid = lidSVG(st), lidOver = st.lid < .6;
+  let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([D.x0, D.y0, 2], [D.x1, D.y1, D.z1]), 2, btop) + (inBay ? '' : castShadow(fcPts, 2, btop)) + (lidOver ? '' : castShadow(cs(lid.box[0], lid.box[1]), 2, btop));
+  { const x = (D.x0 + D.x1)/2, cord = [[x, D.y0 - 5, 9], [x, D.y0 - 8, 3], [x - 18, D.y0 - 9, 2.4], [x - 46, D.y0 - 2, 2.4], [8, D.y0 + 14, 2.4], [8, D.y0 + 22, 2.4]];
+    s += `<path d="${pd(cord, false)}" fill="none" stroke="${INK}" ${mu(2.6)} stroke-linecap="round" stroke-linejoin="round"/><path d="${pd(cord, false)}" fill="none" stroke="${DARK2.m}" ${mu(1.6)} stroke-linecap="round" stroke-linejoin="round"/>` + flat(8, D.y0 + 62, 2.05, 'USB-C TO THE COMPUTER (MinKNOW)', 2.2, '#5f6b70'); }
+  // the ice the wash mix is kept on, and where the washed flow cell goes at the end
+  s += box(168, 227, 2, 186, 261, 5.2, matOf('#bfe0ee'), toneI, .8) + flat(183.5, 244, 5.25, 'ICE', 2.4, '#4f7f95');
+  s += shape(on(PZ(2.04), rrUV(106, 15, 160, 184, 4)), '#dfeaf0', .6) + flat(133, 100, 2.06, st.ins <= 0 ? '' : 'WASHED FLOW CELL: FRIDGE, 2-8 C', 3, '#7f98a3');
+  const pip = st.pip, pipIn = pip && pip.at && inBay, fcS = flowCellSVG(st, pipIn ? pip : null), items = [];
+  items.push({ at: [(D.x0 + D.x1)/2, (D.y0 + D.y1)/2, D.z1], svg: device(st, inBay ? fcS : '', '') + (lidOver ? lid.svg : ''), box: [[D.x0, D.y0, D.z0], [D.x1, D.y1, D.z1 + 1.2]] });
+  if (!inBay) items.push({ at: T(FW/2, FL/2, FH), svg: fcS, box: fcBox() });
+  if (!lidOver) items.push({ at: boxMid(lid.box), svg: lid.svg, box: lid.box });
+  if (pip && !pipIn) items.push({ at: [pip.x, pip.y, pip.z + 30], svg: pipSVG(pip), box: pipBox(pip) });
+  s += byDepth([...items, ...tubes(st)]);
+  if (st.wait > 0 && st.wait < 1){ const q = P(...T(16.3, 60, FH + 26)), k = INK_K, t = st.waitMin >= 60 ? 'WAIT 1 HOUR: ' + Math.round(st.wait*60) + ' min' : 'WAIT 5 MINUTES: ' + (st.wait*5).toFixed(0) + ' min', w = t.length*7*k*.62 + 14*k;
+    s += `<rect x="${f(q[0] - w/2)}" y="${f(q[1] - 8*k)}" width="${f(w)}" height="${f(16*k)}" rx="${f(8*k)}" fill="#1b1918"/><text x="${f(q[0])}" y="${f(q[1] + 2.6*k)}" font-size="${f(7*k)}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="800" fill="#fbfaf3">${t}</text>`; }
+  const i = st.i, FCL = [];
+  FCL.push({ at: T(WPU[0][0], WPU[0][1], FH), text: 'WASTE PORT 1: THE WASTE COMES OUT HERE, NOT THROUGH THE PRIMING PORT', on: i === 2 || i === 6 || i === 7 }, { at: T(WPU[1][0], WPU[1][1], FH), text: 'WASTE PORT 2', on: false }, { at: T(16, 92, FH), text: 'WASTE CHANNEL', on: i === 2 || i === 6 },
+    { at: T(PIV[0] + 6, PIV[1], FH + 1.2), text: st.ppCover > .5 ? 'PRIMING PORT, OPEN' : 'PRIMING PORT COVER: CLOSED WHILE THE WASTE COMES OUT', on: i === 3 || i === 4 || i === 5 },
+    { at: T(17, 42, FH + 1), text: 'SpotON COVER: STAYS CLOSED FOR THE WHOLE WASH', on: i === 2 }, { at: T(26, 33, FH + 2.2), text: 'LIGHT SHIELD: MAY STAY ON', on: false },
+    { at: T(ARR.u0 + 1, 20, FH), text: 'SENSOR ARRAY: ALWAYS UNDER BUFFER, NEVER AIR', on: i === 3 });
+  if (inBay) FCL.push({ at: [D.x0 + 30, D.y0 - 6, D.z1 + 60], text: 'LID OPEN; THE FLOW CELL STAYS IN THE DEVICE', on: i === 0 });
+  LB = FCL; syncPanel(st);
+  return s + corners([], FCL);
 }
+/* beside the figure: what MinKNOW says, the bench steps, the recipe */
+function panelHTML(st){ const i = st.i, has = st.ins >= 1, state = !has ? 'No flow cell' : st.running ? 'Sequencing' : st.i >= 7 && !st.busy ? 'Idle: washed' : 'Paused', lib = Math.round(st.libOn*100), waste = Math.round(c01((st.serp - .03)/.72)*100);
+  const tb = rows => `<table class="mktab">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
+  const cur = st.busy ? Math.max(0, i - 1) : Math.min(i, STEPS.length - 1), endd = i >= STEPS.length && !st.busy;
+  const steps = STEPS.map((k, n) => `<li class="${n < i && !(st.busy && n === i - 1) ? 'done' : ''}${n === cur ? ' cur' : ''}"><b>${NAMES[k]}</b>${n === cur ? `<p>${NOTES[k]}</p>` : ''}</li>`).join('');
+  const rec = cur === 1 || cur === 4 || cur === 5 ? `<table class="mktab rec"><caption>Flow cell wash mix (per flow cell)</caption><tr><th>Wash Diluent (DIL)</th><td>398 uL</td></tr><tr><th>Wash Mix (WMX)</th><td>2 uL</td></tr><tr><th>Total</th><td>400 uL (200 + 200 used)</td></tr></table>`
+    : cur === 7 ? `<table class="mktab rec"><caption>To store</caption><tr><th>Storage Buffer (S)</th><td>500 uL, through the priming port</td></tr><tr><th>Then</th><td>close the port, empty the waste, 2-8 &deg;C</td></tr><tr><th>Before the next run</th><td>about 5 minutes at room temperature, then a flow cell check</td></tr></table>` : '';
+  return `<div class="mkwin"><div class="mkbarT"><i></i><i></i><i></i><span>MinKNOW</span><em>schematic</em></div><div class="mkbody"><nav><span class="on">Sequencing overview</span><div class="mkpos"><b>MinION Mk1D</b><span>${has ? 'FLO-MIN114<br>FBH12345' : 'No flow cell'}</span><span class="st ${st.running ? 'run' : ''}">${state}</span></div></nav>`
+    + `<section><h3>${st.running ? 'Sequencing <span class="ok">&#9679; running</span>' : has ? 'Run paused' : 'Position empty'}</h3>${tb([['Run', st.running ? 'my_experiment: pause or stop it before the wash' : has ? 'paused: nothing is being read' : 'flow cell taken out'], ['Library left on the array', lib + ' %'], ['Waste channel', waste + ' % full'], ['Next', endd ? 'a flow cell check when it is used again' : NAMES[STEPS[Math.min(i, STEPS.length - 1)]]]])}`
+    + `<p class="mknote">${st.running ? 'Wash when the output has dropped because pores are blocked, to put a different library on the same flow cell, or before storing a part-used flow cell.' : endd ? 'After a wash or storage, run a <b>Flow cell check</b> to count the pores that are left before loading the next library.' : 'The run can be resumed, or a new one started, once the flow cell has been primed and loaded again.'}</p></section></div></div>`
+    + `<div class="mkproto"><h3>At the bench <small>Flow Cell Wash Kit (EXP-WSH004); the flow cell stays in the MinION</small></h3><ol>${steps}</ol>${rec}</div>`
+    + `<div class="mkproto mkpore"><h3>What is in the kit</h3>${tb([['Wash Mix (WMX)', 'contains DNase I: it digests the library left on the array'], ['Wash Diluent (DIL)', 'the buffer the DNase I works in'], ['Storage Buffer (S)', 'what a flow cell is kept in until its next use']])}<ul><li>Keep both port covers closed while the waste comes out.</li><li>Never leave wash mix on the array for storage.</li><li>Instead of storing: prime again (800 uL, wait 5 minutes, 200 uL) and load the next library, as on the flow cell page.</li></ul></div>`;
+}
+let mkEl = null, mkLast = '';
+function syncPanel(st){ if (!mkEl){ const stage = document.querySelector('.stage'); if (!stage) return; mkEl = document.createElement('div'); mkEl.id = 'mk'; mkEl.className = 'belowfold'; (document.getElementById('readout') || stage).insertAdjacentElement('afterend', mkEl); }
+  const h = panelHTML(st); if (h !== mkLast){ mkLast = h; mkEl.innerHTML = h; } }
+
+
 let ui;
 function anim(st, secs, step, then){ st.busy = true; let t = 0; ui.animate(dt => { t += dt; const u = Math.min(1, t/secs); step(u); if (u >= 1){ st.busy = false; if (then) then(); return false; } return true; }); }
-function loadMinion(st){ if (st.busy) return ui.flash('One moment'); if (st.fc) return ui.flash('The MinION flow cell is in'); anim(st, 1, u => { st.lid = ease(u); }, () => anim(st, 2.4, u => { st.fcT = u; }, () => { st.fc = 1; ui.flash('The flow cell goes in first. Then, in the device with the lid open: flow cell check (1420 pores), prime, load. The steps are on the flow cell page', 5200); })); }
-function runMinion(st){ if (st.busy) return ui.flash('One moment'); if (!st.fc) return ui.flash('Insert the flow cell first'); if (st.run) return ui.flash('Already sequencing'); ui.flash('Checked, primed and loaded where it sits: light shield on, lid closed, Start sequencing. 512 channels read in real time, basecalled on the laptop, up to 72 h', 5200); anim(st, .9, u => { st.lid = 1 - ease(u); }, () => { st.run = 1; runLoop(); }); }
-function loadProm(st){ if (st.busy) return ui.flash('One moment'); const n = st.p24.filter(Boolean).length; if (n >= 24) return ui.flash('All 24 positions are full');
-  anim(st, 1, u => { st.lid24 = ease(u); }, () => { let i = 0; const add = () => { if (i < 6 && n + i < 24){ st.p24[n + i] = 1; i++; ui.render(); setTimeout(add, 150); } else anim(st, .8, u => { st.lid24 = 1 - ease(u); }, () => ui.flash('Six more flow cells. Each is put in first, then checked, primed and loaded in its position, and started on its own', 4200)); }; add(); }); }
-function runProm(st){ if (st.busy) return ui.flash('One moment'); if (!st.p24.some(Boolean)) return ui.flash('Load flow cells first'); st.run24 = 1; ui.flash('All loaded positions sequencing; onboard GPUs basecall every channel live', 2600); runLoop(); }
-let loopOn = false; function runLoop(){ if (loopOn) return; loopOn = true; ui.animate(dt => { const st = ui.st; if (st.run) st.gb = Math.min(30, st.gb + dt*.6); if (st.run24) st.gbP = Math.min(24*150, st.gbP + dt*st.p24.filter(Boolean).length*3.5); return true; }); }
+function chainRun(st, stages, then){ let k = 0; const next = () => { if (k >= stages.length){ if (then) then(); return; } const [secs, fn] = stages[k++]; anim(st, secs, fn, next); }; next(); }
+const hop = (a, b, u, h = 14) => { const e = ease(c01(u)); return [a[0] + (b[0] - a[0])*e, a[1] + (b[1] - a[1])*e, a[2] + (b[2] - a[2])*e + h*Math.sin(Math.PI*e)]; };
+const setP = (st, p) => { st.pip.x = p[0]; st.pip.y = p[1]; st.pip.z = p[2]; };
+const tubeTop = k => [TB[k][0], TB[k][1], 17], tubeIn = k => [TB[k][0], TB[k][1], 4];
+const portHover = uv => add(wPt(uv), [0, 0, 11]), portIn = uv => add(wPt(uv), [0, 0, -1.2]), spotAbove = () => add(wPt(SPU), [0, 0, 3.4]);
+const newPip = (st, kind, lcol, at3, tag) => { st.pip = { kind, lcol, liq: 0, plg: 0, drop: 0, dropDz: 0, at: null, tag, x: at3[0], y: at3[1], z: at3[2] }; };
+// one transfer from a tube: down into it, plunger up as the liquid comes, lift out
+const aspirate = (st, key, liq, fromLvl, secs = 2.4) => [secs, u => { const p = st.pip; p.at = null; setP(st, lerp(tubeTop(key), tubeIn(key), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); p.plg = u < .3 ? ease(c01(u/.25)) : 1 - a; p.liq = liq[0] + (liq[1] - liq[0])*a; fromLvl(a); }];
+const carry = (st, from, to, secs = 1.5, h = 14) => [secs, u => { st.pip.at = null; setP(st, hop(from, to, u, h)); }];
+
+const waitFor = (st, mins, secs, fn) => [secs, u => { st.wait = Math.min(.999, u); st.waitMin = mins; if (fn) fn(u); }];
+// all the waste out through waste port 1, covers closed
+const emptyWaste = (st, to = .03) => { const W1 = WPU[0], hov = portHover(W1), inn = portIn(W1); let from = st.serp; return [[.01, () => { from = st.serp; newPip(st, 'P1000', st.serpCol || USED, add(hov, [0, 0, 16]), 'P1000 SET TO 1000 uL'); }], [1.3, u => { setP(st, lerp(add(hov, [0, 0, 16]), hov, ease(u))); }],
+  [1.1, u => { st.pip.at = 'wp'; st.pip.tag = 'WASTE PORT 1, COVERS CLOSED'; setP(st, lerp(hov, inn, ease(u))); }], [4.2, u => { const a = ease(u); st.pip.tag = 'SLOWLY: ALL THE WASTE'; st.pip.plg = 1 - a; st.pip.liq = .9*a*c01(from/.5); st.serp = from + (to - from)*a; }],
+  [1.2, u => { setP(st, lerp(inn, add(hov, [0, 0, 12]), ease(u))); }], [.01, () => { st.pip = null; }]]; };
+const drawBack = st => { const hov = portHover(PPU), inn = portIn(PPU); return [[.01, () => { newPip(st, 'P1000', st.frontCol || PMIX0, add(hov, [0, 0, 16]), 'P1000 SET TO 200 uL'); }], [1.2, u => { setP(st, lerp(add(hov, [0, 0, 16]), hov, ease(u))); }], [1.1, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+  [3.2, u => { const a = ease(u); st.pip.tag = 'TURN THE DIAL: ' + Math.round(200 + 25*a) + ' uL'; st.pip.liq = .09*a; st.bubble = Math.min(st.bubble, 1 - a); }], [1.1, u => { st.pip.tag = '25 uL DRAWN BACK: STOP'; setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }], [.01, () => { st.pip = null; st.bubble = 0; }]]; };
+// a volume from a tube into the priming port, slowly
+const flush = (st, key, col, tag, liq, lvl, secs, during) => { const hov = portHover(PPU), inn = portIn(PPU); return [[.01, () => { newPip(st, 'P1000', col, tubeTop(key), tag); }], aspirate(st, key, [0, liq], lvl), carry(st, tubeTop(key), hov, 1.8, 16), [1.1, u => { st.pip.at = 'pp'; setP(st, lerp(hov, inn, ease(u))); }],
+  [secs, u => { const a = ease(u); st.pip.tag = 'SLOWLY: AT LEAST 5 SECONDS'; st.pip.plg = a; st.pip.liq = liq*(1 - .96*a); during(a, u); }], [1.2, u => { st.shim = 0; setP(st, lerp(inn, add(hov, [0, 0, 10]), ease(u))); }], [.01, () => { st.pip = null; }]]; };
+function doStep(st, k){ const i = STEPS.indexOf(k); if (st.busy) return ui.flash('One moment'); if (st.i > i) return ui.flash(NAMES[k] + ' is already done'); if (st.i < i) return ui.flash('First: ' + NAMES[STEPS[st.i]]);
+  const wide = innerWidth >= 1280; ui.flash(wide ? NAMES[k] : NOTES[k], wide ? 1800 : 9000); st.i = i + 1; const m = st.tb, endWait = () => { st.wait = 0; };
+  if (k === 'pause'){ st.running = false; return anim(st, 2.8, u => { st.lid = ease(u); }); }
+  if (k === 'mix'){ newPip(st, 'P1000', DILC, tubeTop('dil'), 'P1000: 398 uL WASH DILUENT');
+    return chainRun(st, [aspirate(st, 'dil', [0, .42], a => { m.dil = 1 - .5*a; }), carry(st, tubeTop('dil'), tubeTop('wash'), 1, 7), [1.6, u => { setP(st, lerp(tubeTop('wash'), tubeIn('wash'), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); st.pip.plg = a; st.pip.liq = .42*(1 - a); m.wash = a; }],
+      [.01, () => { newPip(st, 'P200', WMXC, tubeTop('wmx'), 'P10: 2 uL WASH MIX (WMX). DO NOT VORTEX IT'); }], aspirate(st, 'wmx', [0, .06], a => { m.wmx = 1 - .35*a; }, 1.8), carry(st, tubeTop('wmx'), tubeTop('wash'), 1, 7),
+      [1.4, u => { setP(st, lerp(tubeTop('wash'), tubeIn('wash'), ease(c01(u/.3)) - ease(c01((u - .8)/.2)))); const a = ease(c01((u - .3)/.45)); st.pip.plg = a; st.pip.liq = .06*(1 - a); m.mixed = .3*a; }],
+      [3.2, u => { st.pip.tag = 'MIX BY PIPETTING, THEN BACK ON ICE'; st.pip.lcol = WASHC; const d = ease(c01(u/.12)) - ease(c01((u - .9)/.1)), w = .5 - .5*Math.cos(u*Math.PI*6); setP(st, lerp(tubeTop('wash'), tubeIn('wash'), d)); st.pip.liq = d > .9 ? .6*w : 0; st.pip.plg = 1 - w; m.mixed = .3 + .7*ease(u); }]], () => { st.pip = null; m.mixed = 1; }); }
+  if (k === 'waste1' || k === 'waste2') return chainRun(st, emptyWaste(st));
+  if (k === 'draw') return chainRun(st, [[1.5, u => { st.ppCover = ease(u); }], ...drawBack(st)]);
+  if (k === 'wash1'){ st.baseCol = st.frontCol; st.frontCol = WASHC; st.front = 0; st.serpCol = mix(USED, WASHC, .3);
+    return chainRun(st, [...flush(st, 'wash', WASHC, 'P1000: 200 uL WASH MIX', .3, a => { m.wash = 1 - .5*a; }, 6, a => { st.front = a; st.serp = .03 + .2*a; st.libOn = 1 - .35*a; }), waitFor(st, 5, 3.2, u => { st.libOn = .65 - .35*ease(u); })], endWait); }
+  if (k === 'wash2') return chainRun(st, [...flush(st, 'wash', WASHC, 'P1000: THE SECOND 200 uL', .3, a => { m.wash = .5 - .5*a; }, 6, (a, u) => { st.shim = u; st.serp = .23 + .2*a; st.libOn = .3 - .1*a; }), [1.4, u => { st.ppCover = 1 - ease(u); }], waitFor(st, 60, 5, u => { st.libOn = .2*(1 - ease(u)); })], () => { endWait(); st.libOn = 0; });
+  if (k === 'store'){ return chainRun(st, [[1.4, u => { st.ppCover = ease(u); }], ...drawBack(st), [.01, () => { st.baseCol = WASHC; st.frontCol = STORE0; st.front = 0; st.serpCol = mix(WASHC, STORE0, .5); }],
+      ...flush(st, 'stor', STORE0, 'P1000: 500 uL STORAGE BUFFER (S)', .55, a => { m.stor = 1 - .5*a; }, 6.5, a => { st.front = a; st.serp = .03 + .4*a; }), [1.3, u => { st.ppCover = 1 - ease(u); }], ...emptyWaste(st),
+      [5, u => { st.ins = 1 - u; }]], () => { st.ins = 0; ui.flash('Washed and in storage buffer: into the fridge at 2-8 C. Before the next run: about 5 minutes at room temperature, then a flow cell check', 7000); }); }
+}
+const START = () => ({ i:0, ins:1, press:0, pip:null, ppCover:0, spCover:0, bubble:1, front:1, baseCol:STORE0, frontCol:PMIX0, serp:.75, serpCol:USED, libOn:1, dome:0, domeCol:PMIX0, pulse:0, shim:0, shield:1, lid:0, running:true, adv:12, checkU:0, phi:0, wait:0, waitMin:5, tb:{ wmx:1, wash:0, dil:1, stor:1, mixed:0 } });
 ui = mountFigure({
-  fig:'36', turn:'full', title:'Nanopore devices: MinION Mk1D and PromethION 24', size:[BX, BY, 50], palette:'mint',
-  state:{ lid:0, fcT:0, fc:0, run:0, gb:0, lid24:0, p24: new Array(24).fill(0), run24:0, gbP:0, busy:false },
+  fig:'36', turn:'full', title:'Nanopore flow cell wash (EXP-WSH004): nuclease flush, then store or reload', size:[BX, BY, 205], palette:'mint',
+  state:{ busy:false, ...START() },
   scene,
-  buttons:[ { label:'MinION: insert flow cell', onClick: st => loadMinion(st) }, { label:'MinION: load + start', onClick: st => runMinion(st) }, { label:'PromethION: insert 6 flow cells', onClick: st => loadProm(st) }, { label:'PromethION: start', onClick: st => runProm(st) },
-    { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, { lid:0, fcT:0, fc:0, run:0, gb:0, lid24:0, p24: new Array(24).fill(0), run24:0, gbP:0 }); } },
-    { label:'Nanopore flow cell', onClick: () => { location.href = 'flow-cell.html'; } }, { label:'Revio sequencer', onClick: () => { location.href = '../pacbio/sequencer.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'MinION', small:true, value: st.run ? st.gb.toFixed(1) + ' Gb' : st.fc ? 'ready' : 'empty' }, { label:'PromethION 24', small:true, value: st.run24 ? st.gbP.toFixed(0) + ' Gb' : st.p24.filter(Boolean).length + '/24 loaded' } ],
-  params:(st, q) => { if (q.get('fc') === '1'){ st.fc = 1; st.fcT = 1; } if (q.has('lid')) st.lid = +q.get('lid'); if (q.has('fcT')) st.fcT = +q.get('fcT'); if (q.has('p24')){ const n = +q.get('p24'); for (let i = 0; i < n; i++) st.p24[i] = 1; } if (q.has('lid24')) st.lid24 = +q.get('lid24');
-    if (q.get('run') === '1'){ st.run = 1; st.gb = 12.4; } if (q.get('run24') === '1'){ st.run24 = 1; st.gbP = 820; } },
+  buttons:[ ...STEPS.map(k => ({ label: NAMES[k], onClick: st => doStep(st, k) })),
+    { label:'Or: load a new library', onClick: st => { if (st.i < 7) return ui.flash('Wash first: the nuclease has to clear the old library'); ui.flash('Instead of storing: prime again (800 uL, wait 5 minutes so the nuclease is flushed out, then 200 uL) and load the next library. A flow cell check first tells you how many pores are left', 9000); } },
+    { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, START()); } },
+    { label:'Back: flow cell', onClick: () => { location.href = 'flow-cell.html'; } }, { label:'Nanopore prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
+  stats: st => [ { label:'Step', value: `${st.i}/${STEPS.length}` }, { label:'Library left', small:true, value: Math.round(st.libOn*100) + '%' }, { label:'Waste', small:true, value: Math.round(c01((st.serp - .03)/.72)*100) + '%' } ],
+  params:(st, q) => { if (q.has('i')){ const i = st.i = +q.get('i'), m = st.tb; if (i > 0){ st.running = false; st.lid = 1; } if (i > 1){ m.wash = 1; m.dil = .5; m.mixed = 1; m.wmx = .65; } if (i > 2) st.serp = .03; if (i > 3){ st.ppCover = 1; st.bubble = 0; }
+      if (i > 4){ st.baseCol = PMIX0; st.frontCol = WASHC; st.serpCol = mix(USED, WASHC, .3); st.serp = .23; st.libOn = .3; m.wash = .5; } if (i > 5){ st.serp = .43; st.libOn = 0; st.ppCover = 0; m.wash = 0; } if (i > 6) st.serp = .03;
+      if (i > 7){ st.baseCol = WASHC; st.frontCol = STORE0; st.ins = 0; m.stor = .5; } if (q.has('u') && i === 7) st.ins = +q.get('u'); } },
 });
-xrMount(() => ui, () => '');
+xrMount(() => ui, () => '', { labelsOnly:true });
 </script>
-<style>.mk1d path{stroke-width:.5px}.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}</style>
+<style>.draft{display:inline-block;margin-left:10px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1.5px solid #e2483d;color:#e2483d;border-radius:999px;padding:2px 9px;vertical-align:middle}
+#mk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;margin:18px 0 6px;font-family:ui-monospace,Menlo,monospace;align-items:start}
+@media (max-width:820px){#mk{grid-template-columns:1fr}}
+.mkwin{background:#0e2431;color:#dbe9ee;border:2px solid #1b1918;border-radius:12px;overflow:hidden;font-size:12px}
+.mkbarT{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0a1a24;border-bottom:1px solid #1f3a4a}.mkbarT i{width:9px;height:9px;border-radius:50%;background:#35505f}.mkbarT span{font-weight:800;letter-spacing:.06em;margin-left:6px;color:#8af0ae}.mkbarT em{margin-left:auto;font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#7f9aa6}
+.mkbody{display:grid;grid-template-columns:150px minmax(0,1fr)}.mkbody nav{background:#0a1e2a;padding:10px 8px;display:flex;flex-direction:column;gap:3px;border-right:1px solid #1f3a4a}.mkbody nav span{padding:5px 8px;border-radius:6px;color:#8fa9b5;border:1px solid transparent}.mkbody nav span.on{background:#17384a;color:#fff}
+.mkpos{margin-top:10px;padding:8px;border:1px solid #2a4c5e;border-radius:8px;display:flex;flex-direction:column;gap:3px}.mkpos b{color:#fff}.mkpos span{padding:0!important;font-size:11px}.mkpos .st{color:#f2c14e!important}.mkpos .st.checked,.mkpos .st.run{color:#8af0ae!important}
+.mkbody section{padding:12px 14px;min-height:300px}.mkbody h3{margin:0 0 10px;font-size:14px;color:#fff}.mkbody h3 .ok{font-size:11px;color:#8af0ae;margin-left:8px}
+.mktiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mktile{border:1px solid #2a4c5e;border-radius:8px;padding:16px 6px;text-align:center;color:#9fb9c4}.mktile.hot{border-color:#8af0ae;color:#fff;background:#12384a;box-shadow:0 0 0 2px #8af0ae55}
+.mknote{color:#a9c1cb;line-height:1.5;margin:10px 0 0}.mknote b{color:#fff}
+.mkfc{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0 10px}.mkfcbody{width:150px;height:44px;border-radius:7px;background:#1b1918;border:1px solid #4b6674;position:relative}.mkfcbody i{position:absolute;left:14px;top:13px;width:26px;height:18px;background:#cdb057;border-radius:2px}.mkfcbody b{position:absolute;right:12px;top:9px;width:44px;height:26px;border:3px solid #35505f;border-left-width:8px;border-radius:4px}
+.mkbar{width:150px;height:7px;border-radius:4px;background:#1f3a4a;overflow:hidden}.mkbar span{display:block;height:100%;background:#8af0ae}
+.mkgrid{width:100%;max-width:430px;display:block;background:#0a1a24;border-radius:6px}.mklegend{font-size:10.5px;color:#a9c1cb;margin-top:6px}.mklegend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
+.mkres{display:flex;align-items:center;gap:12px;margin-bottom:10px}.mkres b{font-size:34px;color:#8af0ae}.mkres small{color:#a9c1cb}
+.mktabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}.mktabs span{padding:4px 8px;border-radius:999px;border:1px solid #2a4c5e;color:#8fa9b5;font-size:11px}.mktabs span.on{background:#8af0ae;color:#0a1a24;border-color:#8af0ae;font-weight:800}.mktabs span.done{color:#8af0ae}
+.mktab{border-collapse:collapse;width:100%}.mktab th,.mktab td{text-align:left;padding:6px 8px;border-bottom:1px solid #1f3a4a;font-weight:400;vertical-align:top}.mktab th{color:#8fa9b5;width:38%}
+.mkstart{margin-top:12px;display:inline-block;padding:7px 22px;border-radius:999px;background:#8af0ae;color:#0a1a24;font-weight:800}
+.mkrun{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.mktrace{width:100%;background:#0a1a24;border-radius:6px;display:block}.mkrun small{color:#a9c1cb;display:block;margin:4px 0 8px;line-height:1.4}
+.mkread{font-size:13px;letter-spacing:.08em;color:#fff;background:#0a1a24;border-radius:6px;padding:6px 8px;overflow:hidden;white-space:nowrap}.mkread em{font-style:normal;color:#f2c14e}
+.mkstats{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.mkstats span{display:flex;flex-direction:column;color:#a9c1cb;font-size:11px}.mkstats b{color:#fff;font-size:13px}
+.mkproto{border:2px solid #1b1918;border-radius:12px;padding:12px 14px;background:#fbfaf3;font-size:12px}.mkproto h3{margin:0 0 8px;font-size:14px}.mkproto h3 small{display:block;font-weight:400;color:#6f6a63;font-size:11px;margin-top:3px}
+.mkproto ol{margin:0;padding-left:22px}.mkproto li{padding:3px 0;color:#6f6a63}.mkproto li.done{color:#2f9e48}.mkproto li.done b::after{content:" \2713"}.mkproto li.cur{color:#1b1918}.mkproto li.cur b{background:#f4b829;padding:1px 6px;border-radius:999px}.mkproto li p{margin:5px 0 4px;line-height:1.5}
+.mkproto .mktab{margin-top:10px}.mkproto .mktab caption{text-align:left;font-weight:800;padding-bottom:4px}.mkproto .mktab th,.mkproto .mktab td{border-bottom:1px solid #e4dfd0}.mkproto .mktab th{color:#3d3935;width:auto}
+#mk [data-mk]{cursor:pointer;user-select:none}#mk [data-mk]:focus-visible{outline:2px solid #f4b829;outline-offset:1px}
+.mkwin,.mkproto{overflow-wrap:anywhere;min-width:0}.mkbody section{min-width:0}.mkbody nav span:hover,.mktile:hover,.mktabs span:hover{border-color:#8af0ae;color:#fff}
+.mkbarT .mkfollow{margin-left:auto;font-size:10.5px;color:#0a1a24;background:#f2c14e;border-radius:999px;padding:2px 9px;font-weight:800;letter-spacing:0}
+.mkres b,.mkstats b,.mkbody h3 .ok{white-space:nowrap}
+@media (max-width:560px){.mkrun{grid-template-columns:1fr}.mkbody{grid-template-columns:104px minmax(0,1fr)}.mktiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mkcrumb{margin:-2px 0 8px}.lnk{color:#8af0ae;font-size:11px;text-decoration:underline;text-underline-offset:2px}
+.mklog{margin:0;padding:0;list-style:none}.mklog li{padding:6px 8px;border-bottom:1px solid #1f3a4a;color:#dbe9ee}.mklog li::before{content:"\2022  ";color:#8af0ae}
+.mkpore ul{margin:8px 0;padding-left:18px}.mkpore li{padding:2px 0;color:#3d3935;line-height:1.45}.mkpore p{margin:0;line-height:1.5}.mkpore .dim{color:#6f6a63;font-size:11px}.mkpore sup{font-size:9px;color:#6f6a63}
+.mksrc{margin-top:8px}.mksrc .lnk{color:#1b1918;font-weight:800;text-decoration:none}.mksrc ol{margin:8px 0 0;padding-left:20px}.mksrc li{font-size:11px;line-height:1.45;color:#3d3935}.mksrc a{color:#1c6e33}
+@media (min-width:1280px){#mk{position:fixed;right:16px;top:14px;width:min(470px,35vw);max-height:calc(100vh - 28px);overflow:auto;grid-template-columns:1fr;gap:12px;margin:0;z-index:5}.mkwin{font-size:11.5px}.mkbody{grid-template-columns:104px minmax(0,1fr)}.mkbody nav{padding:8px 5px}.mkbody nav span{padding:5px 6px;font-size:10.5px}.mkpos{padding:6px}.mkpos span{font-size:10px}.mkbody section{min-height:0;padding:10px 11px}.mktiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mktile{padding:10px 4px}.mkrun{grid-template-columns:1fr}.mktab th,.mktab td{padding:5px 6px}.mkbarT em{font-size:9px}}
+</style>
 <script>document.querySelector('header h1').insertAdjacentHTML('afterend','<span class="draft">Draft: in progress, not yet checked</span>');</script>
 <style>@media (max-width:560px),(pointer:coarse){#art{filter:none!important}.ctl:has(#wb){display:none!important}}</style><style>@media (max-width:560px){html body .kpad{width:100%;box-sizing:border-box;justify-content:space-between;gap:10px;margin:10px 0 0;padding:0;border:0;background:none;box-shadow:none}
 html body .kpad .dp{display:flex;gap:8px}html body .kpad .hub{display:none}
