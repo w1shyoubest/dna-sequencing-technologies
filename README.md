@@ -27,7 +27,7 @@ index.html                     the overview page (start here)
   pacbio/smrt-cell.html        SMRT Cell and zero-mode waveguide
   pacbio/sequencer.html        Revio-style sequencer
   nanopore/library-prep.html   nanopore library preparation (ligation and native barcoding)
-  nanopore/flow-cell.html      flow cell priming and loading; a single pore reading
+  nanopore/flow-cell.html      flow cell loading and sequencing
   nanopore/flow-cell-wash.html flow cell wash (EXP-WSH004) and storage after a run
 src/                           figure sources in the same layout, plus core.js and the page shell
 tools/build.py                 builds the pages from src/ (python3 tools/build.py)
