@@ -735,7 +735,7 @@ function sqCart(x0, y0, z, xa, xb, k){
   const a = Math.max(x0, xa), b = Math.min(x0 + 18, xb); if (b - a < .05) return '';
   let s = box(a, y0, z, b, y0 + 16, z + 11, CARTM, toneI, .9);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++){ const X = x0 + 3 + i*4, Y = y0 + 3.2 + j*4.8, rg = REAG.find(r => r.i === i && r.j === j); if (X - 1.6 > a && X + 1.6 < b) s += shape(on(PZ(z + 11.03), ellUV(X, Y, 1.5, 1.5, 12)), rg ? rg.col : '#dfe5e6', .5); }
-  if (b >= x0 + 17.99 && facing([1,0,0])) s += shape(on(PX(b + .04), rrUV(y0 + 2, z + 2.5, y0 + 14, z + 8), .8), '#ffffff', .6) + tx(b + .08, y0 + 8, z + 4.4, 'SIDE ' + k, 2, INK, 800);
+  if (b >= x0 + 17.99 && facing([1,0,0])) s += shape(on(PX(b + .04), rrUV(y0 + 2, z + 2.5, y0 + 14, z + 8, .8)), '#ffffff', .6) + tx(b + .08, y0 + 8, z + 4.4, 'SIDE ' + k, 2, INK, 800);
   return s;
 }
 const wellAt = (x0, y0, z, r) => [x0 + 3 + r.i*4, y0 + 3.2 + r.j*4.8, z + 11.05];
