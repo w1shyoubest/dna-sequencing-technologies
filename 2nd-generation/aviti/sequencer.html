@@ -792,10 +792,10 @@ function sqBody(st, m, k){
   if (FRONT){
     s += shape(FP(rrUV(Y0 + 2.5, ZB + 2.5, Y1 - 2.5, ZT - 2.5, 2.5), .12), CREAM, 1.2);
     s += act('screen', shape(FP(rrUV(24, 32, 66, 54, 1.5), .22), '#3d3935', 1.1) + fill(pd(FP(rectUV(25.2, 33.1, 64.8, 52.9), .3)), SCREENC) + sqScreen(st));
-    s += tx(XF + .3, 45, 29.6, 'AVI-TWO', 2.4, INK, 800) + tx(XF + .3, 45, 27.2, 'SEQUENCING BY AVIDITY', 1.0, '#857d6e', 700);
+    s += tx(XF + .3, 45, 29.6, 'AVI-TWO', 2.4, INK, 800) + tx(XF + .3, 45, 27.2, 'SEQUENCING BY AVIDITY', 1.0, '#655e50', 700);
     for (const key of KEYS){ const S = st[key], yc = SIDE[key].yc, ph = phaseOf(S);
       s += shape(FP(rrUV(yc - 4, 38.2, yc + 4, 39.6, .6), .22), ACTIVE(S) ? (S.wait ? '#f4c430' : '#43c25c') : S.busy ? '#f4c430' : S.run === 'done' ? '#4aa3ff' : '#c9c1b2', .6);   // side status light
-      s += tx(XF + .3, yc, 40.9, 'SIDE ' + key, 1.3, '#857d6e', 800);
+      s += tx(XF + .3, yc, 40.9, 'SIDE ' + key, 1.3, '#655e50', 800);
       const ro = 1 - k;
       if (S.door > .01 && ro > .02){ const o = FP(rectUV(yc - 15, 7, yc + 15, 35), .2), p = fcPos(key, S.fcT), q = rcPos(key, S.rcT), cy = st.cy;
         const inner = fill(pd(o), RECESS) + box(40, yc - 9, 27, 62, yc + 9, 29, METAL, toneI, .7) + sqFlowCell(S, p[0], p[1], p[2], XB, XF)
@@ -808,7 +808,7 @@ function sqBody(st, m, k){
     s += shape(bp(rrUV(58, 4, 76, 18, 1.5)), '#3d3935', 1) + shape(bp(rrUV(14, 4, 32, 18, 1.5)), '#3d3935', 1);
     let v = ''; for (let z = 6; z <= 16; z += 2) v += pd(bp([[60, z], [74, z]], .3), false) + pd(bp([[16, z], [30, z]], .3), false); for (let z = 40; z <= 50; z += 2) v += pd(bp([[20, z], [70, z]], .3), false);
     s += `<path d="${v}" fill="none" stroke="${INK}" stroke-width="1.3" opacity=".75"/>`;
-    s += shape(bp(rrUV(36, 6, 54, 15, 1)), '#f3f0e6', .9) + txB(XB - .3, 45, 11.8, 'AVIDITY SEQUENCER', 1.5, INK, 800) + txB(XB - .3, 45, 9.4, 'REAL SIZE 96 X 72 X 75 CM, 155 KG', 1.1, INK, 700) + txB(XB - .3, 45, 7.4, 'DRAWN SMALLER', 1.1, '#857d6e', 700);
+    s += shape(bp(rrUV(36, 6, 54, 15, 1)), '#f3f0e6', .9) + txB(XB - .3, 45, 11.8, 'AVIDITY SEQUENCER', 1.5, INK, 800) + txB(XB - .3, 45, 9.4, 'REAL SIZE 96 X 72 X 75 CM, 155 KG', 1.1, INK, 700) + txB(XB - .3, 45, 7.4, 'DRAWN SMALLER', 1.1, '#655e50', 700);
     s += shape(bp(rectUV(40, 20, 46, 25)), RECESS, .9) + shape(bp(rectUV(48, 21, 51.5, 23.6)), RECESS, .6) + shape(bp(rectUV(52.5, 21, 54.6, 22)), RECESS, .5); }
   if (RIGHT){ let v = ''; for (let z = 36; z <= 48; z += 2) v += pd([[16, Y0 - .15, z], [40, Y0 - .15, z]], false); s += `<path d="${v}" fill="none" stroke="${INK}" stroke-width="1.3" opacity=".75"/>`; }
   if (LEFT){ const sd = tone([0,1,0], m); s += shape(on(PY(Y1 + .15), rrUV(20, 36, 52, 48, 3)), mix(sd, '#ffffff', .22), 1) + txY(36, Y1 + .25, 39.6, 'AVI-TWO', 5.2, mix(sd, '#000000', .45), 800);
@@ -895,7 +895,7 @@ function scene(st, m){
   const fade = svg => k > 0 ? `<g opacity="${f(1 - .8*k)}">${svg}</g>` : svg, items = [{ box: [[XB, Y0, ZB], [XF, Y1, ZT]], svg: body }];
   for (const key of KEYS){ const S = st[key], yc = SIDE[key].yc, pr = doorProf(S.door), closed = S.door < .02 && FRONT;
     let d = sqPrismY(pr, yc - 15, yc + 15, DOORM, 1.1);
-    if (closed) d += shape(on(PX(XF + 1.05), rrUV(yc - 3, 9.4, yc + 3, 10.5, .5)), RECESS, .5) + tx(XF + 1.06, yc, 23, 'SIDE ' + key, 1.6, '#857d6e', 700) + tx(XF + 1.06, yc, 20.6, 'FLOW CELL + REAGENTS', 1.05, '#857d6e', 700);
+    if (closed) d += shape(on(PX(XF + 1.05), rrUV(yc - 3, 9.4, yc + 3, 10.5, .5)), RECESS, .5) + tx(XF + 1.06, yc, 23, 'SIDE ' + key, 1.6, '#655e50', 700) + tx(XF + 1.06, yc, 20.6, 'FLOW CELL + REAGENTS', 1.05, '#655e50', 700);
     items.push({ box: bbOf([...pr.map(([x, z]) => [Math.max(x, XF + .01), yc - 15, z]), ...pr.map(([x, z]) => [Math.max(x, XF + .01), yc + 15, z])]), svg: act('door' + key, fade(d)) });
     const fp = fcPos(key, S.fcT), cp = rcPos(key, S.rcT);
     if (fp[0] + 4.2 > XF + .05) items.push({ box: [[Math.max(XF, fp[0]), fp[1], fp[2]], [fp[0] + 4.2, fp[1] + 11, fp[2] + .7]], svg: act('fc' + key, sqFlowCell(S, fp[0], fp[1], fp[2], XF, 1e9)) });

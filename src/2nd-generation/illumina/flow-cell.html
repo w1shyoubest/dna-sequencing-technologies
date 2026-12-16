@@ -193,12 +193,12 @@ function dataCards(st){
   if (facing([1,0,0])) for (let i = 0; i < 18; i++){ const y = CY[0] + 19.2 - (i % 6)*3.3, z = 15.6 - ((i / 6) | 0)*3.6;
     const col = st.lib < 3 ? '#33423c' : cyc > 0 ? BCOL[(bi + i*i + (i >> 1)*cyc) % 4] : '#dfeee6';
     dots += fill(pd(on(PX(X), ellUV(y, z, 1.0, 1.0, 10))), col, cyc > 0 && !im ? 'opacity=".5"' : ''); }
-  const img = card(CY[0], 'CAMERA IMAGE', [null, null, null, null, [cyc > 0 ? `READ ${st.read} CYCLE ${cycNo(cyc)}` : st.lib >= 3 ? 'CLUSTERS, NOT LIT' : 'NO CLUSTERS YET', '#857d6e', 1.3]], im,
+  const img = card(CY[0], 'CAMERA IMAGE', [null, null, null, null, [cyc > 0 ? `READ ${st.read} CYCLE ${cycNo(cyc)}` : st.lib >= 3 ? 'CLUSTERS, NOT LIT' : 'NO CLUSTERS YET', '#655e50', 1.3]], im,
     (facing([1,0,0]) ? fill(pd(on(PX(CX + 1.27), rectUV(CY[0] + 1.6, 5.6, CY[0] + 20.4, 20.4))), '#1d2a26') : '') + dots);
   const calls = []; for (let k = Math.max(1, cyc - 2); k <= cyc; k++) calls.push([`CYCLE ${String(cycNo(k)).padStart(3, ' ')}  ${BASES[RD[posOf(k) - 1]]}  Q${36 + (k*7) % 4}`]);
   while (calls.length < 3) calls.push(null);
-  const bcl = card(CY[1], 'BASE CALLS .bcl', [...calls, ['BASE + PHRED QUALITY', '#857d6e', 1.25], ['PHASING FIXED, BAD', '#857d6e', 1.25], ['CLUSTERS FILTERED OUT', '#857d6e', 1.25]], sbs && st.u >= .75);
-  const fq = (y0, name, tag, seq, qual, sub, hot) => card(y0, name, [[`@C1 ${tag}:N:0:${IDXS}+${IDX2S}`, '#857d6e', 1.15], [seq || '-'], ['+', '#857d6e'], [qual || '-', '#857d6e'], [sub, FWDC, 1.25]], hot);
+  const bcl = card(CY[1], 'BASE CALLS .bcl', [...calls, ['BASE + PHRED QUALITY', '#655e50', 1.25], ['PHASING FIXED, BAD', '#655e50', 1.25], ['CLUSTERS FILTERED OUT', '#655e50', 1.25]], sbs && st.u >= .75);
+  const fq = (y0, name, tag, seq, qual, sub, hot) => card(y0, name, [[`@C1 ${tag}:N:0:${IDXS}+${IDX2S}`, '#655e50', 1.15], [seq || '-'], ['+', '#655e50'], [qual || '-', '#655e50'], [sub, FWDC, 1.25]], hot);
   const bx = y => [[CX, y, 2], [CX + 1.3, y + 22, 26]], ni2 = nIdx2(st);
   return [ { box: bx(CY[0]), svg: img }, { box: bx(CY[1]), svg: bcl },
     { box: bx(CY[2]), svg: fq(CY[2], 'LIB_R1.fastq.gz', 1, rdStr(READ, n1), q(n1), 'READ 1: FORWARD STRAND', sbs && st.read === 1) },

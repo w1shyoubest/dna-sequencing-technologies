@@ -690,7 +690,7 @@ function mountKeypad(spec){
       shift drawn in the trace here is SCHEMATIC.
    5. CIRCULAR CONSENSUS: the template is a circle, so the polymerase goes round and round: each pass gives a subread,
       a single pass over a single strand, and successive passes read opposite strands, so their subreads are reverse
-      complements of each other. Single passes have ~5-15% errors; the subreads are put on one strand and compared, and
+      complements of each other. Single passes are error-prone (75-90% accurate in Wenger 2019); the subreads are put on one strand and compared, and
       the consensus is a HiFi read: a CCS read whose PREDICTED accuracy is >= Q20, with no amplification at any point.
       The quality is predicted by the consensus model from how the passes agree; there is no pass-count formula.
       Wenger et al., Nat Biotechnol 2019: the median read reached Q30 at about 10 passes. The Q shown is illustrative. */
@@ -784,9 +784,9 @@ function zmwBlock(st, m){
 const RING_R = 15, RCTR = [HC[0] - 5, HC[1], ZF0 + 3.2 + RING_R];        // the SMRTbell circle standing in the hole, its bottom at the polymerase
 const POLY = [HC[0] - 5, HC[1], ZF0 + 3.2], NP = 36;                  // polymerase on the floor; beads round the ring
 const ringPt = (i, rot) => { const a = -Math.PI/2 + 2*Math.PI*((i + rot)/NP); return [RCTR[0] + .9*Math.cos(a*2), RCTR[1] + RING_R*Math.cos(a), RCTR[2] + RING_R*Math.sin(a)]; };
-// ring bead i is read at step i - NP/2 (the bead at the polymerase is ring index pos + NP/2)
-const ringCol = i => { const b = rd(i - NP/2); return b >= 0 ? BCOL[b] : HP; };
-const isIns = i => rd(i - NP/2) >= 0;
+// ring bead i is read at step i: ringPt(i, -rot) puts bead i = pos at the bottom of the ring, on the polymerase
+const ringCol = i => { const b = rd(i); return b >= 0 ? BCOL[b] : HP; };
+const isIns = i => rd(i) >= 0;
 function molecules(st, m){
   const items = [], put = (at, svg) => items.push({ at, svg }), ph = st.phase, u = st.u;
   if (st.stage === 0 && !ph) return items;
@@ -795,7 +795,7 @@ function molecules(st, m){
   // the template ring, newest synthesis shown as a second strand on the inside over the last few beads
   const pts = Array.from({length:NP}, (_, i) => add(ringPt(i, -rot), lift)), cols = pts.map((_, i) => ringCol(i));
   let s = chain(pts, cols, '#8a8f94', 1.45);
-  for (const j of METHJ){ const q = pts[(j + NP/2) % NP], o = norm([0, q[1] - RCTR[1] - lift[1], q[2] - RCTR[2] - lift[2]]); s += bead(add(q, o.map(v => 2.3*v)), .75, INK, .4, '#f2efe7'); }   // methyl mark on each 5mC (template C of the CpG)
+  for (const j of METHJ){ const q = pts[j], o = norm([0, q[1] - RCTR[1] - lift[1], q[2] - RCTR[2] - lift[2]]); s += bead(add(q, o.map(v => 2.3*v)), .75, INK, .4, '#f2efe7'); }   // methyl mark on each 5mC (template C of the CpG)
   const nNew = Math.min(st.pos, NP - 2); const inner = []; for (let j = 0; j < nNew; j++){ const i = -j; const a = -Math.PI/2 + 2*Math.PI*((i + (st.pos - rot) + 0)/NP); inner.push([RCTR[0] - 1.2, RCTR[1] + (RING_R - 3.4)*Math.cos(a), RCTR[2] + (RING_R - 3.4)*Math.sin(a)]); }
   if (inner.length > 1) s += chain(inner.map(p => add(p, lift)), inner.map(() => NEW), NEW, 1.15);
   put(add(RCTR, lift), s);
@@ -826,29 +826,29 @@ const passes = st => Math.floor(st.pos / (NP/2));
 // subread of pass r: the incorporated bases over that pass's insert (complement of the template), -1 = miscalled
 const subOf = r => Array.from({length:NI}, (_, i) => subErr(r, i) ? -1 : comp(rd(r*NP/2 + NA/2 + i)));
 const orient = (s, r) => r % 2 ? s.slice().reverse().map(b => b < 0 ? b : comp(b)) : s;   // odd passes: reverse complement onto +
-const consensus = p => Array.from({length:NI}, (_, i) => { const v = [0, 0, 0, 0]; for (let r = 0; r < p; r++){ const b = orient(subOf(r), r)[i]; if (b >= 0) v[b]++; } return v.indexOf(Math.max(...v)); });
+const consensus = p => { const v = Array.from({length:NI}, () => [0, 0, 0, 0]); for (let r = 0; r < p; r++) orient(subOf(r), r).forEach((b, i) => { if (b >= 0) v[i][b]++; }); return v.map(c => c.indexOf(Math.max(...c))); };
 function dataCards(st){
   const X = CX + 1.26, F = facing([1,0,0]), p = passes(st), ph = st.phase;
   let trace = '', subs = '', hifi = '';
   if (F){ // trace: the last pulses, colour = incorporated base, bar width = pulse width, gap before it = interpulse duration (IPD)
-    const n = Math.min(st.pos, 22), y0 = 110 + 40, z0 = 7; let y = y0, last = false; const runs = [];   // runs: y-extents of pulses inside a kinetic window
+    const n = Math.min(st.pos, 22), y0 = 110 + 40, z0 = 7; let y = y0 - 1.1, last = false; const runs = [];   // runs: y-extents of pulses inside a kinetic window
     for (let j = n - 1; j >= 0; j--){ const i = st.pos - 1 - (n - 1 - j), t = rd(i), ins = t >= 0, kin = kinAt(i) || [1, 1], w = .9*kin[1];
-      y -= 1.1*kin[0]; if (y - w < 111) break;
+      if (y - w < 111) break;
       trace += fill(pd(on(PX(X), rectUV(y - w, z0, y, z0 + (ins ? 9 + (i*5 % 4) : 4)))), ins ? BCOL[comp(t)] : HP);
-      if (kinAt(i)){ if (!last) runs.push([0, y + .3]); runs[runs.length - 1][0] = y - w - .3; } last = !!kinAt(i); y -= w; }
+      if (kinAt(i)){ if (!last) runs.push([0, y + .3]); runs[runs.length - 1][0] = y - w - .3; } last = !!kinAt(i); y -= w + 1.1*kin[0]; }
     for (const [a, b] of runs) trace += seg([[X + .02, a, z0 - 1.1], [X + .02, b, z0 - 1.1]], HP, 1.4);
     if (runs.length) trace += tx(X + .02, 130, 21.6, 'SCHEMATIC: KINETICS SHIFT AT CpG', 1.15, HP, 700);
-    trace += line([[X, 110 + 1.5, z0], [X, y0 + .5, z0]], .7) + tx(X + .02, 130, 4.2, 'TIME  (pulse = base; gap = kinetics)', 1.25, '#857d6e', 700);
+    trace += line([[X, 110 + 1.5, z0], [X, y0 + .5, z0]], .7) + tx(X + .02, 130, 4.2, 'TIME  (pulse = base; gap = kinetics)', 1.25, '#655e50', 700);
     // subreads: one row per pass, read off the same ring (pulses = complement of the template), errors as x;
     // once the HiFi read is built, odd passes (the other strand) are shown reverse-complemented onto the + strand, in blue
     for (let r = 0; r < Math.min(p, 6); r++){ const z = 21.5 - r*2.9, fl = st.hifi && r % 2, s = fl ? orient(subOf(r), r) : subOf(r);
       subs += tx(X + .02, 70 + 20, z, `P${r + 1} ${r % 2 && !fl ? '-' : '+'} ${s.map(b => b < 0 ? 'x' : BASES[b]).join('')}`, 1.45, fl ? NEW : INK, 700); }
     if (st.hifi) subs += tx(X + .02, 90, 21.5 - 6*2.9, `BLUE: FLIPPED (REV-COMP) TO +`, 1.2, NEW, 700);
-    else if (p > 6) subs += tx(X + .02, 90, 21.5 - 6*2.9, `... ${p} PASSES`, 1.3, '#857d6e', 700);
+    else if (p > 6) subs += tx(X + .02, 90, 21.5 - 6*2.9, `... ${p} PASSES`, 1.3, '#655e50', 700);
     // HiFi: per-position majority of all p passes once oriented to the + strand; the 5mC (top-strand C of the CpG) in purple
-    if (st.hifi){ const cs = consensus(p), txt = cs.map((b, i) => i === METH ? `<tspan fill="${HP}">${BASES[b]}</tspan>` : BASES[b]).join('');
-      hifi = tx(X + .02, 50, 20, txt, 2, NEW, 800) + tx(X + .02, 50, 16.6, `PREDICTED Q${st.q} (ILLUSTRATIVE)`, 1.3, INK, 700) + tx(X + .02, 50, 13.8, `1 ERROR IN ${Math.round(10**(st.q/10))}; ${p} PASSES, NO PCR`, 1.2, '#857d6e', 700) + tx(X + .02, 50, 11, `5mC AT CpG (BASE ${METH + 1}): MODEL CALL`, 1.2, HP, 700) + tx(X + .02, 50, 8, 'hifi_reads.bam', 1.3, NEW, 700); }
-    else hifi = tx(X + .02, 50, 16, p < 3 ? 'NEED 3+ PASSES' : 'PRESS BUILD HiFi READ', 1.5, '#857d6e', 700); }
+    if (st.hifi){ st.q = qOf(p); const cs = consensus(p), txt = cs.map((b, i) => i === METH ? `<tspan fill="${HP}">${BASES[b]}</tspan>` : BASES[b]).join('');
+      hifi = tx(X + .02, 50, 20, txt, 2, NEW, 800) + tx(X + .02, 50, 16.6, `PREDICTED Q${st.q} (ILLUSTRATIVE)`, 1.3, INK, 700) + tx(X + .02, 50, 13.8, `1 ERROR IN ${Math.round(10**(st.q/10))}; ${p} PASSES, NO PCR`, 1.2, '#655e50', 700) + tx(X + .02, 50, 11, `5mC AT CpG (BASE ${METH + 1}): MODEL CALL`, 1.2, HP, 700) + tx(X + .02, 50, 8, 'hifi_reads.bam', 1.3, NEW, 700); }
+    else hifi = tx(X + .02, 50, 16, p < 3 ? 'NEED 3+ PASSES' : 'PRESS BUILD HiFi READ', 1.5, '#655e50', 700); }
   const bx = y => [[CX, y, 2], [CX + 1.3, y + 40, 30]];
   return [ { box: bx(110), svg: card(110, 40, 'ZMW TRACE (REAL TIME)', [], ph === 'seq' && st.u >= .25 && st.u < .55, trace) }, { box: bx(70), svg: card(70, 40, 'SUBREADS: ONE PER PASS', [], false, subs) }, { box: bx(30), svg: card(30, 40, 'HiFi READ: CONSENSUS', [], !!st.hifi, hifi) } ];
 }
@@ -884,8 +884,8 @@ ui = mountFigure({
   buttons:[ { label:'Load complex', onClick: st => loadZ(st) }, { label:'Next base', onClick: st => stepBase(st) }, { label:'Run / pause', onClick: st => toggleRun(st) }, { label:'Build HiFi read', onClick: st => buildHiFi(st) },
     { label:'Reset', onClick: st => { if (st.phase) return ui.flash('One moment'); st.stage = 0; st.pos = 0; st.running = false; st.hifi = false; st.q = 0; } },
     { label:'Next: Revio', onClick: () => { location.href = 'sequencer.html'; } }, { label:'SMRTbell prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'Passes', value: passes(st) }, { label:'Bases read', small:true, value: st.pos }, { label:'HiFi Q (illus.)', small:true, value: st.hifi ? 'Q' + st.q : '-' } ],
-  params:(st, q) => { for (const k of ['stage', 'pos', 'u', 'q']) if (q.has(k)) st[k] = +q.get(k); if (q.has('phase')) st.phase = q.get('phase'); if (q.has('base')) st.base = +q.get('base'); if (q.get('hifi') === '1'){ st.hifi = true; if (!st.q) st.q = qOf(passes(st)); } },
+  stats: st => [ { label:'Passes', value: passes(st) }, { label:'Bases read', small:true, value: st.pos }, { label:'HiFi Q (illus.)', small:true, value: st.hifi ? 'Q' + qOf(passes(st)) : '-' } ],
+  params:(st, q) => { for (const k of ['stage', 'pos', 'u']) if (q.has(k)) st[k] = +q.get(k); st.pos = Number.isFinite(st.pos) ? Math.max(0, Math.min(NP*50, Math.floor(st.pos))) : 0; if (q.has('phase')) st.phase = q.get('phase'); if (q.has('base')) st.base = +q.get('base'); if (q.get('hifi') === '1' && passes(st) >= 3){ st.hifi = true; st.q = qOf(passes(st)); } },
 });
 xrMount(() => ui, () => '', { labelsOnly:true });
 </script>

@@ -720,7 +720,7 @@ function chrom(st){ const x0 = CXd, x1 = CXd + 1.2, y0 = 28, w = 64, z1 = 30; le
   if (facing([1,0,0])){ const X = x1 + .06; s += shape(on(PX(X - .02), rectUV(y0 + .3, z1 - 4.4, y0 + w - .3, z1 - .3)), st.read ? 'var(--accent,#f4b829)' : '#3d3935', .6) + tx(X, y0 + w/2, z1 - 3.1, 'CHROMATOGRAM', 1.7, st.read ? INK : '#f6f2e6', 800);
     s += line([[X, y0 + w - 4, 7], [X, y0 + 4, 7]], .8); const n = st.read ? st.peaks : 0; let txt = '';
     for (let k = 1; k <= n; k++){ const yc = y0 + w - 6 - (k - 1)*4.6, col = BCOL[READ[k - 1]], pts = []; for (let i = 0; i <= 10; i++){ const t = (i - 5)/5; pts.push([X, yc - t*1.8, 7 + 11*Math.exp(-t*t*3)]); } s += `<path d="${pd(pts, false)}" fill="none" stroke="${col}" stroke-width="1.6"/>`; txt += BASES[READ[k - 1]]; }
-    s += tx(X, y0 + w/2, 22, txt || (st.read ? '' : 'RUN THE GEL'), 2.2, INK, 800) + tx(X, y0 + w/2, 4.2, 'ARRIVAL ORDER = SEQUENCE, ONE BASE APART', 1.2, '#857d6e', 700); }
+    s += tx(X, y0 + w/2, 22, txt || (st.read ? '' : 'RUN THE GEL'), 2.2, INK, 800) + tx(X, y0 + w/2, 4.2, 'ARRIVAL ORDER = SEQUENCE, ONE BASE APART', 1.2, '#655e50', 700); }
   return s; }
 function scene(st, m){ const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
   let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([RX, RY0, 2], [RX + RW, RY0 + RL, SZ]), 2, btop) + castShadow(cs([CXc - 4, CY0, 2], [CXc + 4, CY0 + CL, SZ]), 2, btop) + castShadow(cs([CXd, 28, 2], [CXd + 1.2, 92, 30]), 2, btop);

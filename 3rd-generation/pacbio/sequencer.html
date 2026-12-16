@@ -670,9 +670,10 @@ function mountKeypad(spec){
 </script>
 <script>
 /* PacBio Revio-style instrument. From PacBio's Revio page: four independent sequencing stages (up to 4 SMRT Cells at
-   once), 25 M ZMWs per SMRT Cell, acquisition time per SMRT Cell 12 h (0.5-5 kb), 24 h (5-10 kb), 30 h (20-25 kb
-   libraries), 100-120 Gb HiFi per SMRT Cell acquisition for 15-25 kb libraries, up to 480 Gb/day, 99.95% read
-   accuracy (Q33); with SPRQ-Nx chemistry a SMRT Cell is multi-use (3 acquisitions, 300-360 Gb per cell). The figure
+   once), acquisition time per SMRT Cell 12 h (0.5-5 kb), 24 h (5-10 kb), 30 h (20-25 kb
+   libraries), 100-120 Gb HiFi per SMRT Cell acquisition for 15-25 kb libraries, PacBio's headline "up to 480 Gb/day" (more than the 30 h
+   acquisitions drawn here give: 4 x 100-120 Gb per 30 h), 99.95% read accuracy (Q33); 25 M ZMWs per SMRT Cell is the
+   widely quoted figure, not taken from that page; with SPRQ-Nx chemistry a SMRT Cell is multi-use (3 acquisitions, 300-360 Gb per cell). The figure
    shows ONE acquisition per cell: a 20-25 kb library, 30 h, ~100 Gb. Onboard NVIDIA GPUs running DeepConsensus
    and methylation calling, output hifi_reads.bam; 92.7 W x 91.4 D x 174.5 H cm, 465 kg; the work deck is isolated from
    the stages so consumables can be loaded while runs continue; sequencing plates carry an NFC tag.
@@ -742,8 +743,8 @@ function body(st, m, k){
   if (FRONT) s += fill(pd(on(PX(XF), OUT)), tone([1,0,0], m)); if (BACK) s += fill(pd(on(PX(XB), OUT)), tone([-1,0,0], m)); s += extrude(OUT, XB, XF, m);
   if (FRONT){ s += shape(FP(rrUV(Y0 + 2, ZDECK - 6, Y1 - 2, ZT - 2, 2), .12), CREAM, 1.2);
     s += act('screen', shape(FP(rrUV(Y0 + 6, ZT - 29, Y1 - 6, ZT - 8, 1.2), .22), '#3d3935', 1.1) + fill(pd(FP(rectUV(Y0 + 7, ZT - 28, Y1 - 7, ZT - 9), .3)), SCREENC) + rvScreen(st));
-    s += tx(XF + .3, (Y0 + Y1)/2, ZT - 33, 'REVIO-STYLE', 2, INK, 800) + tx(XF + .3, (Y0 + Y1)/2, ZT - 35.4, 'HiFi LONG-READ SEQUENCER', .95, '#857d6e', 700);
-    st.cells.forEach((c, i) => { const y = Y0 + 10 + i*9; s += shape(FP(rrUV(y - 2.5, ZDECK - 9.6, y + 2.5, ZDECK - 8.6, .5), .22), c.run === 'run' ? '#43c25c' : c.run === 'done' ? '#4aa3ff' : '#c9c1b2', .5) + tx(XF + .3, y, ZDECK - 11.2, 'CELL ' + (i + 1), .95, '#857d6e', 700); });
+    s += tx(XF + .3, (Y0 + Y1)/2, ZT - 33, 'REVIO-STYLE', 2, INK, 800) + tx(XF + .3, (Y0 + Y1)/2, ZT - 35.4, 'HiFi LONG-READ SEQUENCER', .95, '#655e50', 700);
+    st.cells.forEach((c, i) => { const y = Y0 + 10 + i*9; s += shape(FP(rrUV(y - 2.5, ZDECK - 9.6, y + 2.5, ZDECK - 8.6, .5), .22), c.run === 'run' ? '#43c25c' : c.run === 'done' ? '#4aa3ff' : '#c9c1b2', .5) + tx(XF + .3, y, ZDECK - 11.2, 'CELL ' + (i + 1), .95, '#655e50', 700); });
     const ro = 1 - k;
     if (st.door > .01 && ro > .02){ const o = FP(rectUV(Y0 + 4, ZDECK - 3, Y1 - 4, ZDECK + 19), .2), tp = trayPos(st.trayT), pp = platePos(st.plateT);
       const inner = fill(pd(o), RECESS) + box(XF - 30, Y0 + 5, ZDECK - 1, XF - 1, Y1 - 5, ZDECK, STEEL, toneI, .7) + tray(st, tp, XB, XF) + plate(pp, XB, XF) + box(XF - 14, Y0 + 5, ZDECK + 14, XF - 12, Y1 - 5, ZDECK + 16, DARK, toneI, .6);
@@ -797,7 +798,7 @@ function scene(st, m){
   let bd = body(st, m, k); if (k > 0) bd = xrGhost(bd, '', k, OUT, XB, XF, m) + `<g opacity="${f(k)}">${mech(st, k)}</g>`;
   const fade = svg => k > 0 ? `<g opacity="${f(1 - .8*k)}">${svg}</g>` : svg, items = [{ box: [[XB, Y0, ZB], [XF, Y1, ZT]], svg: bd }];
   { const pr = doorProf(st.door), closed = st.door < .02 && FRONT; let d = sqPrismY(pr, Y0 + 4, Y1 - 4, DOORM, 1.1);
-    if (closed) d += shape(on(PX(XF + .8), rrUV((Y0 + Y1)/2 - 4, ZDECK - 1.5, (Y0 + Y1)/2 + 4, ZDECK - .5, .5)), RECESS, .5) + tx(XF + .81, (Y0 + Y1)/2, ZDECK + 10, 'WORK DECK', 1.5, '#857d6e', 700) + tx(XF + .81, (Y0 + Y1)/2, ZDECK + 7.6, 'SMRT CELLS + SEQUENCING PLATE', .95, '#857d6e', 700);
+    if (closed) d += shape(on(PX(XF + .8), rrUV((Y0 + Y1)/2 - 4, ZDECK - 1.5, (Y0 + Y1)/2 + 4, ZDECK - .5, .5)), RECESS, .5) + tx(XF + .81, (Y0 + Y1)/2, ZDECK + 10, 'WORK DECK', 1.5, '#655e50', 700) + tx(XF + .81, (Y0 + Y1)/2, ZDECK + 7.6, 'SMRT CELLS + SEQUENCING PLATE', .95, '#655e50', 700);
     items.push({ box: bbOf([...pr.map(([x, z]) => [Math.max(x, XF + .01), Y0 + 4, z]), ...pr.map(([x, z]) => [Math.max(x, XF + .01), Y1 - 4, z])]), svg: act('door', fade(d)) }); }
   if (tp[0] + 10 > XF + .05) items.push({ box: [[Math.max(XF, tp[0]), tp[1], tp[2]], [tp[0] + 10, tp[1] + 20, tp[2] + 2.1]], svg: act('tray', tray(st, tp, XF, 1e9)) });
   if (pp[0] + 8.5 > XF + .05) items.push({ box: [[Math.max(XF, pp[0]), pp[1], pp[2]], [pp[0] + 8.5, pp[1] + 12.8, pp[2] + 1.7]], svg: act('plate', plate(pp, XF, 1e9)) });

@@ -775,8 +775,8 @@ function patch(st, m){
 function qcCard(st){ const x0 = CXQ, x1 = CXQ + 1.2, y0 = 52, w = 46, z0 = 2, z1 = 27, show = st.step >= 5 && !(st.step === 5 && st.anim && st.u < .5);
   let s = box(x0, y0, z0, x1, y0 + w, z1, PAPER, toneI, 1.1);
   if (facing([1,0,0])){ const X = x1 + .06; s += shape(on(PX(X - .02), rectUV(y0 + .3, z1 - 4.6, y0 + w - .3, z1 - .3)), show ? 'var(--accent,#93d3b0)' : '#3d3935', .6) + tx(X, y0 + w/2, z1 - 3.3, 'LOADING SHEET', 2, show ? INK : '#f6f2e6', 800);
-    if (show) [['FINAL LIBRARY: 12 uL IN EB', INK, 1.5], ['UNDER 1 kb: 100 fmol', INK, 1.4], ['1-10 kb: 35-50 fmol', INK, 1.4], ['OVER 10 kb: 300 ng', INK, 1.4], ['LOW YIELD: LOAD ALL OF IT', '#857d6e', 1.25], ['FLOW CELL CHECK FIRST: MIN 800 PORES', '#857d6e', 1.25]].forEach((l, i) => { s += tx(X, y0 + w/2, 19 - 3*i, l[0], l[2], l[1], 700); });
-    else s += tx(X, y0 + w/2, 14, 'NOT READY YET', 1.6, '#857d6e', 700); }
+    if (show) [['FINAL LIBRARY: 12 uL IN EB', INK, 1.5], ['UNDER 1 kb: 100 fmol', INK, 1.4], ['1-10 kb: 35-50 fmol', INK, 1.4], ['OVER 10 kb: 300 ng', INK, 1.4], ['LOW YIELD: LOAD ALL OF IT', '#655e50', 1.25], ['FLOW CELL CHECK FIRST: MIN 800 PORES', '#655e50', 1.25]].forEach((l, i) => { s += tx(X, y0 + w/2, 19 - 3*i, l[0], l[2], l[1], 700); });
+    else s += tx(X, y0 + w/2, 14, 'NOT READY YET', 1.6, '#655e50', 700); }
   return s; }
 function scene(st, m){ const btop = boardTop(0, 0, BX, BY, 2, 5), cs = (a, b) => { const o = []; for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) o.push([x, y, z]); return o; };
   LP_LABELS = []; syncLP(st); let s = board(0, 0, BX, BY, 2, 5) + castShadow(cs([8, 14, 2], [112, 136, SZ]), 2, btop) + castShadow(cs([CXQ, 52, 2], [CXQ + 1.2, 98, 27]), 2, btop);
