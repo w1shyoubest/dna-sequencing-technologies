@@ -3,7 +3,7 @@
 <title>Nanopore flow cell wash (EXP-WSH004): nuclease flush, then store or reload</title>
 <style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}
 @media (min-width:561px){header,.stage,#fig,.controls,#mk,#readout{max-width:1120px!important}}
-@media (min-width:1280px){body{padding-right:calc(min(470px,35vw) + 34px)!important}}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
+@media (min-width:1280px){body{padding-right:calc(min(470px,35vw) + 34px)!important}}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
 <script>
 /* ============================================================
    Colorfigures core: projection, shapes, shading, ink, labels, page shell.
@@ -230,15 +230,18 @@ const inkScale = svg => INK_K === 1 ? svg : svg.replace(/stroke-width="([\d.]+)"
 
 /* ---------- page shell ---------- */
 const CORE_CSS = `
-  :root{--paper:#f2efe7;--ink:#231e16;--muted:#857d6e;--rule:#ddd6c8}
+  :root{--paper:#f2efe7;--ink:#231e16;--muted:#655e50;--rule:#ddd6c8}   /* muted: >= 4.5:1 on the paper, grain included */
   *{box-sizing:border-box} html,body{margin:0;height:100%}
   body{background-color:var(--paper);
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .39  0 0 0 0 .33  .16 0 0 0 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
     overflow-x:hidden;color:var(--ink);font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-direction:column;align-items:center;padding:24px 16px 32px}
   header{width:100%;max-width:760px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-  header h1{font-size:13px;font-weight:600;margin:0;letter-spacing:.02em} header span{color:var(--muted)}
+  header h1{font-size:13px;font-weight:600;margin:0;letter-spacing:.02em} header span{color:var(--muted)} header .draft{color:#a8302a}
   #fig{width:100%;max-width:760px;height:auto;display:block;margin:4px 0 8px;user-select:none;overflow:visible}
   #fig{cursor:grab;touch-action:pan-y} #fig.drag{cursor:grabbing} #fig [data-act]{cursor:pointer}
+  #fig:focus{outline:none} #fig:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:6px}
+  .vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
   #readout, .idea{display:none}   /* status line + big idea are off: the buttons and motion tell the story */
   .idea{width:100%;max-width:760px;margin:-6px 0 16px;font-size:12.5px;line-height:1.5;text-align:center;color:var(--ink)}
   .idea strong{letter-spacing:.12em;text-transform:uppercase;font-size:11px;margin-right:8px}
@@ -273,7 +276,7 @@ const CORE_CSS = `
   .chip.current{background:var(--ink);color:var(--paper)} .chip.current:hover{background:var(--ink);transform:none}
   .chip.off{opacity:.45} .chip.off:hover{transform:none;background:var(--paper)}
   
-  @media (max-width:560px){body{padding:14px 12px 24px}header span,.actions .cap{display:none}.actions{flex-direction:row;flex-wrap:wrap;gap:6px}.act{font-size:12px;padding:4px 11px}.stats{position:static;flex-direction:row;justify-content:flex-end;gap:18px;margin-bottom:4px}.actions{position:static;max-width:none;margin:6px 0 4px}.chips{left:0;top:calc(100% + 8px)}}
+  @media (max-width:560px){body{padding:14px 12px 24px}header{margin-bottom:4px}header h1{font-size:12px}header span:not(.draft),.actions .cap{display:none}header .draft{margin-left:0}.actions{flex-direction:row;flex-wrap:wrap;gap:6px}.act{font-size:12px;padding:4px 11px}.stats{position:static;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:6px 18px;margin-bottom:4px;max-width:100%}.stat{min-width:0;max-width:100%}.stat .v{overflow-wrap:anywhere}.actions{position:static;max-width:none;margin:6px 0 4px}.chips{left:0;top:calc(100% + 8px)}}
   .controls{width:100%;max-width:760px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 28px;border-top:1px solid var(--rule);padding-top:16px}
   .ctl{display:flex;flex-direction:column;gap:6px}
   .ctl label{color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
@@ -359,7 +362,8 @@ function mountFigure(cfg){
       ${cfg.buttons && cfg.buttons.length ? `<div class="actions" id="btns"></div>` : ''}
       ${cfg.stats ? '<div class="stats" id="stats"></div>' : ''}
       <div class="toast" id="toast" role="status"></div>
-      <svg id="fig" role="img" aria-label="${cfg.title}"><defs id="fdefs"></defs><g id="art" filter="url(#hand)"></g></svg>
+      <svg id="fig" role="img" tabindex="0" aria-label="${cfg.title}" aria-describedby="fighint figdesc"><defs id="fdefs"></defs><g id="art" filter="url(#hand)"></g></svg>
+      <p class="vh" id="fighint">Use the arrow keys to turn the figure while it has focus.</p><div class="vh" id="figdesc"></div>
     </div>
     <div id="readout"></div>
     ${cfg.idea ? `<p class="idea"><strong>The big idea</strong>${cfg.idea}</p>` : ''}
@@ -401,7 +405,23 @@ function mountFigure(cfg){
 
   const art = document.getElementById('art'), readout = document.getElementById('readout');
   const ui = { st };
-  ui.render = () => { _clipN = 0; document.documentElement.style.setProperty('--accent', PALS[st.pal].l); art.innerHTML = inkScale(cfg.scene(st, PALS[st.pal])); if (!ui._flash) readout.textContent = cfg.readout ? cfg.readout(st) : ''; if (ui.drawStats) ui.drawStats(); };
+  ui.render = () => { _clipN = 0; document.documentElement.style.setProperty('--accent', PALS[st.pal].l); art.innerHTML = inkScale(cfg.scene(st, PALS[st.pal])); if (!ui._flash) readout.textContent = cfg.readout ? cfg.readout(st) : ''; if (ui.drawStats) ui.drawStats(); ui.describeSoon(); };
+  // text alternative (#figdesc, tied to the svg by aria-describedby; not live, the toast stays the announcement): title, the
+  // step notes, the numbers and the words drawn in the figure, in reading order. Rebuilt at most twice a second, so a running
+  // animation does not rewrite it every frame. Optional cfg.describe(st) -> string goes first (a page's own summary).
+  const desc = document.getElementById('figdesc'); let descT = 0;
+  const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+  ui.describe = () => { descT = 0; const parts = [], seen = new Set(), add = t => { t = (t || '').replace(/\s+/g, ' ').trim(); if (t && !seen.has(t)){ seen.add(t); parts.push(/[.!?:]$/.test(t) ? t : t + '.'); } };
+    if (cfg.describe) try { add(cfg.describe(st)); } catch (e) {}
+    add(`Fig. ${cfg.fig}: ${cfg.title}.`); add(cfg.idea ? txt(document.querySelector('.idea')) : ''); add(txt(readout)); add(txt(document.querySelector('.mcap')));
+    if (statsEl) for (const x of statsEl.querySelectorAll('.stat')) add(`${txt(x.querySelector('.k'))}: ${txt(x.querySelector('.v'))}.`);
+    const words = [], ws = new Set();
+    for (const t of art.querySelectorAll('text')){ const g = t.closest('.tag'), w = (g ? g.dataset.t : t.textContent).replace(/\s+/g, ' ').trim(), r = t.getBoundingClientRect();
+      if (w && r.width && !ws.has(w)){ ws.add(w); words.push([w, r.top, r.left]); } }
+    words.sort((a, b) => (Math.round(a[1] / 10) - Math.round(b[1] / 10)) || a[2] - b[2]);
+    if (words.length) add('Drawn in the figure: ' + words.map(w => w[0]).join('; ') + '.');
+    const s = parts.join(' '); if (desc.textContent !== s) desc.textContent = s; };
+  ui.describeSoon = () => { if (!descT) descT = setTimeout(ui.describe, 500); };
   // big numbers in the top-right corner (credit, change, score…); a value that changes gets a little bump
   const statsEl = document.getElementById('stats'), prevStats = {};
   ui.drawStats = () => { if (!statsEl) return;
@@ -441,8 +461,9 @@ function mountFigure(cfg){
   const endDrag = () => { drag = null; svg.classList.remove('drag'); };
   svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
   svg.addEventListener('dblclick', e => { if (!e.target.closest('[data-act]')) camTo(YAW0, PITCH0); });
-  addEventListener('keydown', e => { const k = { ArrowLeft:[-15,0], ArrowRight:[15,0], ArrowUp:[0,8], ArrowDown:[0,-8] }[e.key];
-    if (!k || window.GAME_KEYS || /input|textarea/i.test(e.target.tagName)) return; e.preventDefault(); camTo(YAW + k[0], PITCH + k[1], 260); });   // a game figure keeps the arrows for play
+  // arrow keys turn the figure only while it has the focus (Tab to it, or click it); the page scrolls as usual otherwise
+  svg.addEventListener('keydown', e => { const k = { ArrowLeft:[-15,0], ArrowRight:[15,0], ArrowUp:[0,8], ArrowDown:[0,-8] }[e.key];
+    if (!k || window.GAME_KEYS || e.target !== svg || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return; e.preventDefault(); camTo(YAW + k[0], PITCH + k[1], 260); });   // a game figure keeps the arrows for play
   document.getElementById('vreset').onclick = () => { spin = false; vsp.setAttribute('aria-pressed', false); camTo(YAW0, PITCH0); };
   const vsp = document.getElementById('vspin');
   vsp.onclick = () => { spin = !spin; vsp.setAttribute('aria-pressed', spin); camAnim++;
@@ -486,7 +507,7 @@ function mountFigure(cfg){
   // labels: the switch appears when the figure draws any tag(); ?labels=0 starts with them hidden
   const lblctl = document.getElementById('lblctl'), lbl = document.getElementById('lbl');
   const setLabels = on => { document.documentElement.classList.toggle('nolabels', !on); lbl.textContent = on ? 'On' : 'Off'; lbl.setAttribute('aria-pressed', on); };
-  lbl.onclick = () => setLabels(document.documentElement.classList.contains('nolabels'));
+  lbl.onclick = () => { setLabels(document.documentElement.classList.contains('nolabels')); ui.describeSoon(); };
   if (q.get('labels') === '0') setLabels(false);
   // testing: ?press=Label@ms,Label@ms clicks the buttons whose text starts with Label at those times after load
   // (any order, repeats allowed); Label>Choice picks a choice from a picker button (?press=Speed>3@300).
@@ -563,7 +584,7 @@ function xrMount(getUI, caption, opt = {}){   // opt.labelsOnly: only the Labels
   const sync = () => { if (xrb) xrb.setAttribute('aria-pressed', !!getUI().st.xrT); lblb.setAttribute('aria-pressed', !html.classList.contains('nolabels')); };
   if (xrb) xrb.onclick = () => { const u = getUI(), st = u.st; st.xr = st.xr || 0; st.xrT = st.xrT ? 0 : 1; sync();
     u.animate(dt => { const g = Math.sign(st.xrT - st.xr); st.xr = Math.min(1, Math.max(0, st.xr + g*dt/.7)); return st.xr !== st.xrT; }); };
-  lblb.onclick = () => { html.classList.toggle('nolabels'); sync(); };
+  lblb.onclick = () => { html.classList.toggle('nolabels'); sync(); ui.describeSoon(); };
   sync();
   const cap = document.createElement('p'); cap.className = 'mcap'; document.querySelector('.stage').after(cap);
   const css = document.createElement('style');
@@ -612,6 +633,7 @@ function mountKeypad(spec){
       background:#e2483d;border:1.5px solid var(--ink);box-shadow:0 4px 0 var(--ink),inset 0 -5px 0 rgba(0,0,0,.18);color:#fff;font:800 12px ui-monospace,Menlo,monospace;letter-spacing:.06em;
       transition:transform .05s,box-shadow .05s}
     .kpad .go small{font:700 8px ui-monospace,Menlo,monospace;opacity:.85;letter-spacing:.08em;margin-top:2px}
+    .kpad .k:focus-visible,.kpad .go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
     .kpad .down{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
     .kpad .k.down{background:var(--accent,#f4b829)}
     .kpad .go.down{transform:translateY(3px);box-shadow:0 1px 0 var(--ink),inset 0 -3px 0 rgba(0,0,0,.18)}
@@ -1060,7 +1082,7 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
 .zchip{position:absolute;right:2px;bottom:6px;display:flex;align-items:center;gap:2px;font:600 11px ui-monospace,Menlo,monospace;
  background:rgba(242,239,231,.88);border:1px solid rgba(35,30,22,.25);border-radius:999px;padding:2px;z-index:3;user-select:none}
 .zchip button{all:unset;cursor:pointer;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;color:#231e16}
-.zchip button:hover{background:rgba(35,30,22,.08)}.zchip .zp{min-width:44px}</style>
+.zchip button:hover{background:rgba(35,30,22,.08)}.zchip button:focus-visible{outline:2px solid #231e16;outline-offset:2px}.zchip .zp{min-width:44px}</style>
 <script>(() => { const fig = document.getElementById("fig"); if (!fig) return;
   const wrap = document.createElement("div"); wrap.className = "zwrap"; fig.parentNode.insertBefore(wrap, fig); wrap.appendChild(fig);
   const chip = document.createElement("div"); chip.className = "zchip";
@@ -1130,7 +1152,7 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
 .lgd{grid-template-columns:1fr 1fr;gap:2px 8px;margin:4px 0 12px;font:700 10.5px/1.25 ui-monospace,Menlo,monospace;letter-spacing:.03em;color:#231e16}
 .lgd button{all:unset;display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px;border-radius:7px;-webkit-tap-highlight-color:transparent}
 .lgd b{flex:none;min-width:17px;height:17px;padding:0 3px;box-sizing:border-box;border-radius:999px;border:1.2px solid #231e16;background:#fff4d6;text-align:center;font:800 10px/15px ui-monospace,Menlo,monospace}
-.lgd .on b{background:var(--accent,#f4b829)}.lgd .sel{background:rgba(35,30,22,.09)}.lgd .sel b{background:#231e16;color:#fff4d6}</style>
+.lgd button:focus-visible{outline:2px solid #231e16;outline-offset:1px}.lgd .on b{background:var(--accent,#f4b829)}.lgd .sel{background:rgba(35,30,22,.09)}.lgd .sel b{background:#231e16;color:#fff4d6}</style>
 <script>(() => { const fig = document.getElementById("fig"); if (!fig) return;
   const lg = document.createElement("div"); lg.className = "lgd"; const at = document.querySelector(".zwrap") || fig; at.parentNode.insertBefore(lg, at.nextSibling);
   const hs = document.createElement("style"); document.head.appendChild(hs);

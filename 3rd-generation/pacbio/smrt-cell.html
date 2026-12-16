@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SMRT Cell and ZMW</title>
-<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><style>@media (max-width:560px){body > header{display:none}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
+<style>.controls .ctl:nth-child(1),.controls .ctl:nth-child(2){display:none!important}</style><style>.mcap{display:none!important}@media (max-width:560px){.stat .v{font-size:20px!important}.stats{align-items:flex-end}}@media (min-width:561px){.vset{top:4px!important}#stats{top:var(--vset-h,44px)!important}}</style><script>window.FIG_A = () => innerWidth <= 560 ? 1.1 : .75;</script><script>window.LBL_U = () => { if (innerWidth > 560) return 0; const s = document.getElementById("fig"); return s && s.clientWidth && s.viewBox.baseVal.width ? s.viewBox.baseVal.width / s.clientWidth : 0; };</script></head><body>
 <script>
 /* ============================================================
    Colorfigures core: projection, shapes, shading, ink, labels, page shell.
@@ -228,15 +228,18 @@ const inkScale = svg => INK_K === 1 ? svg : svg.replace(/stroke-width="([\d.]+)"
 
 /* ---------- page shell ---------- */
 const CORE_CSS = `
-  :root{--paper:#f2efe7;--ink:#231e16;--muted:#857d6e;--rule:#ddd6c8}
+  :root{--paper:#f2efe7;--ink:#231e16;--muted:#655e50;--rule:#ddd6c8}   /* muted: >= 4.5:1 on the paper, grain included */
   *{box-sizing:border-box} html,body{margin:0;height:100%}
   body{background-color:var(--paper);
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .39  0 0 0 0 .33  .16 0 0 0 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
     overflow-x:hidden;color:var(--ink);font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-direction:column;align-items:center;padding:24px 16px 32px}
   header{width:100%;max-width:760px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-  header h1{font-size:13px;font-weight:600;margin:0;letter-spacing:.02em} header span{color:var(--muted)}
+  header h1{font-size:13px;font-weight:600;margin:0;letter-spacing:.02em} header span{color:var(--muted)} header .draft{color:#a8302a}
   #fig{width:100%;max-width:760px;height:auto;display:block;margin:4px 0 8px;user-select:none;overflow:visible}
   #fig{cursor:grab;touch-action:pan-y} #fig.drag{cursor:grabbing} #fig [data-act]{cursor:pointer}
+  #fig:focus{outline:none} #fig:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:6px}
+  .vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
   #readout, .idea{display:none}   /* status line + big idea are off: the buttons and motion tell the story */
   .idea{width:100%;max-width:760px;margin:-6px 0 16px;font-size:12.5px;line-height:1.5;text-align:center;color:var(--ink)}
   .idea strong{letter-spacing:.12em;text-transform:uppercase;font-size:11px;margin-right:8px}
@@ -271,7 +274,7 @@ const CORE_CSS = `
   .chip.current{background:var(--ink);color:var(--paper)} .chip.current:hover{background:var(--ink);transform:none}
   .chip.off{opacity:.45} .chip.off:hover{transform:none;background:var(--paper)}
   
-  @media (max-width:560px){body{padding:14px 12px 24px}header span,.actions .cap{display:none}.actions{flex-direction:row;flex-wrap:wrap;gap:6px}.act{font-size:12px;padding:4px 11px}.stats{position:static;flex-direction:row;justify-content:flex-end;gap:18px;margin-bottom:4px}.actions{position:static;max-width:none;margin:6px 0 4px}.chips{left:0;top:calc(100% + 8px)}}
+  @media (max-width:560px){body{padding:14px 12px 24px}header{margin-bottom:4px}header h1{font-size:12px}header span:not(.draft),.actions .cap{display:none}header .draft{margin-left:0}.actions{flex-direction:row;flex-wrap:wrap;gap:6px}.act{font-size:12px;padding:4px 11px}.stats{position:static;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:6px 18px;margin-bottom:4px;max-width:100%}.stat{min-width:0;max-width:100%}.stat .v{overflow-wrap:anywhere}.actions{position:static;max-width:none;margin:6px 0 4px}.chips{left:0;top:calc(100% + 8px)}}
   .controls{width:100%;max-width:760px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 28px;border-top:1px solid var(--rule);padding-top:16px}
   .ctl{display:flex;flex-direction:column;gap:6px}
   .ctl label{color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
@@ -357,7 +360,8 @@ function mountFigure(cfg){
       ${cfg.buttons && cfg.buttons.length ? `<div class="actions" id="btns"></div>` : ''}
       ${cfg.stats ? '<div class="stats" id="stats"></div>' : ''}
       <div class="toast" id="toast" role="status"></div>
-      <svg id="fig" role="img" aria-label="${cfg.title}"><defs id="fdefs"></defs><g id="art" filter="url(#hand)"></g></svg>
+      <svg id="fig" role="img" tabindex="0" aria-label="${cfg.title}" aria-describedby="fighint figdesc"><defs id="fdefs"></defs><g id="art" filter="url(#hand)"></g></svg>
+      <p class="vh" id="fighint">Use the arrow keys to turn the figure while it has focus.</p><div class="vh" id="figdesc"></div>
     </div>
     <div id="readout"></div>
     ${cfg.idea ? `<p class="idea"><strong>The big idea</strong>${cfg.idea}</p>` : ''}
@@ -399,7 +403,23 @@ function mountFigure(cfg){
 
   const art = document.getElementById('art'), readout = document.getElementById('readout');
   const ui = { st };
-  ui.render = () => { _clipN = 0; document.documentElement.style.setProperty('--accent', PALS[st.pal].l); art.innerHTML = inkScale(cfg.scene(st, PALS[st.pal])); if (!ui._flash) readout.textContent = cfg.readout ? cfg.readout(st) : ''; if (ui.drawStats) ui.drawStats(); };
+  ui.render = () => { _clipN = 0; document.documentElement.style.setProperty('--accent', PALS[st.pal].l); art.innerHTML = inkScale(cfg.scene(st, PALS[st.pal])); if (!ui._flash) readout.textContent = cfg.readout ? cfg.readout(st) : ''; if (ui.drawStats) ui.drawStats(); ui.describeSoon(); };
+  // text alternative (#figdesc, tied to the svg by aria-describedby; not live, the toast stays the announcement): title, the
+  // step notes, the numbers and the words drawn in the figure, in reading order. Rebuilt at most twice a second, so a running
+  // animation does not rewrite it every frame. Optional cfg.describe(st) -> string goes first (a page's own summary).
+  const desc = document.getElementById('figdesc'); let descT = 0;
+  const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+  ui.describe = () => { descT = 0; const parts = [], seen = new Set(), add = t => { t = (t || '').replace(/\s+/g, ' ').trim(); if (t && !seen.has(t)){ seen.add(t); parts.push(/[.!?:]$/.test(t) ? t : t + '.'); } };
+    if (cfg.describe) try { add(cfg.describe(st)); } catch (e) {}
+    add(`Fig. ${cfg.fig}: ${cfg.title}.`); add(cfg.idea ? txt(document.querySelector('.idea')) : ''); add(txt(readout)); add(txt(document.querySelector('.mcap')));
+    if (statsEl) for (const x of statsEl.querySelectorAll('.stat')) add(`${txt(x.querySelector('.k'))}: ${txt(x.querySelector('.v'))}.`);
+    const words = [], ws = new Set();
+    for (const t of art.querySelectorAll('text')){ const g = t.closest('.tag'), w = (g ? g.dataset.t : t.textContent).replace(/\s+/g, ' ').trim(), r = t.getBoundingClientRect();
+      if (w && r.width && !ws.has(w)){ ws.add(w); words.push([w, r.top, r.left]); } }
+    words.sort((a, b) => (Math.round(a[1] / 10) - Math.round(b[1] / 10)) || a[2] - b[2]);
+    if (words.length) add('Drawn in the figure: ' + words.map(w => w[0]).join('; ') + '.');
+    const s = parts.join(' '); if (desc.textContent !== s) desc.textContent = s; };
+  ui.describeSoon = () => { if (!descT) descT = setTimeout(ui.describe, 500); };
   // big numbers in the top-right corner (credit, change, score…); a value that changes gets a little bump
   const statsEl = document.getElementById('stats'), prevStats = {};
   ui.drawStats = () => { if (!statsEl) return;
@@ -439,8 +459,9 @@ function mountFigure(cfg){
   const endDrag = () => { drag = null; svg.classList.remove('drag'); };
   svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
   svg.addEventListener('dblclick', e => { if (!e.target.closest('[data-act]')) camTo(YAW0, PITCH0); });
-  addEventListener('keydown', e => { const k = { ArrowLeft:[-15,0], ArrowRight:[15,0], ArrowUp:[0,8], ArrowDown:[0,-8] }[e.key];
-    if (!k || window.GAME_KEYS || /input|textarea/i.test(e.target.tagName)) return; e.preventDefault(); camTo(YAW + k[0], PITCH + k[1], 260); });   // a game figure keeps the arrows for play
+  // arrow keys turn the figure only while it has the focus (Tab to it, or click it); the page scrolls as usual otherwise
+  svg.addEventListener('keydown', e => { const k = { ArrowLeft:[-15,0], ArrowRight:[15,0], ArrowUp:[0,8], ArrowDown:[0,-8] }[e.key];
+    if (!k || window.GAME_KEYS || e.target !== svg || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return; e.preventDefault(); camTo(YAW + k[0], PITCH + k[1], 260); });   // a game figure keeps the arrows for play
   document.getElementById('vreset').onclick = () => { spin = false; vsp.setAttribute('aria-pressed', false); camTo(YAW0, PITCH0); };
   const vsp = document.getElementById('vspin');
   vsp.onclick = () => { spin = !spin; vsp.setAttribute('aria-pressed', spin); camAnim++;
@@ -484,7 +505,7 @@ function mountFigure(cfg){
   // labels: the switch appears when the figure draws any tag(); ?labels=0 starts with them hidden
   const lblctl = document.getElementById('lblctl'), lbl = document.getElementById('lbl');
   const setLabels = on => { document.documentElement.classList.toggle('nolabels', !on); lbl.textContent = on ? 'On' : 'Off'; lbl.setAttribute('aria-pressed', on); };
-  lbl.onclick = () => setLabels(document.documentElement.classList.contains('nolabels'));
+  lbl.onclick = () => { setLabels(document.documentElement.classList.contains('nolabels')); ui.describeSoon(); };
   if (q.get('labels') === '0') setLabels(false);
   // testing: ?press=Label@ms,Label@ms clicks the buttons whose text starts with Label at those times after load
   // (any order, repeats allowed); Label>Choice picks a choice from a picker button (?press=Speed>3@300).
@@ -561,7 +582,7 @@ function xrMount(getUI, caption, opt = {}){   // opt.labelsOnly: only the Labels
   const sync = () => { if (xrb) xrb.setAttribute('aria-pressed', !!getUI().st.xrT); lblb.setAttribute('aria-pressed', !html.classList.contains('nolabels')); };
   if (xrb) xrb.onclick = () => { const u = getUI(), st = u.st; st.xr = st.xr || 0; st.xrT = st.xrT ? 0 : 1; sync();
     u.animate(dt => { const g = Math.sign(st.xrT - st.xr); st.xr = Math.min(1, Math.max(0, st.xr + g*dt/.7)); return st.xr !== st.xrT; }); };
-  lblb.onclick = () => { html.classList.toggle('nolabels'); sync(); };
+  lblb.onclick = () => { html.classList.toggle('nolabels'); sync(); ui.describeSoon(); };
   sync();
   const cap = document.createElement('p'); cap.className = 'mcap'; document.querySelector('.stage').after(cap);
   const css = document.createElement('style');
@@ -610,6 +631,7 @@ function mountKeypad(spec){
       background:#e2483d;border:1.5px solid var(--ink);box-shadow:0 4px 0 var(--ink),inset 0 -5px 0 rgba(0,0,0,.18);color:#fff;font:800 12px ui-monospace,Menlo,monospace;letter-spacing:.06em;
       transition:transform .05s,box-shadow .05s}
     .kpad .go small{font:700 8px ui-monospace,Menlo,monospace;opacity:.85;letter-spacing:.08em;margin-top:2px}
+    .kpad .k:focus-visible,.kpad .go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
     .kpad .down{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
     .kpad .k.down{background:var(--accent,#f4b829)}
     .kpad .go.down{transform:translateY(3px);box-shadow:0 1px 0 var(--ink),inset 0 -3px 0 rgba(0,0,0,.18)}
@@ -663,10 +685,15 @@ function mountKeypad(spec){
       pulse, recorded by the camera under the glass. On incorporation the dye leaves with the pyrophosphate, so the
       strand stays unlabelled and natural.
    4. REAL TIME: the sequence is the order of the pulse colours. Pulse width and the gap to the next pulse (interpulse
-      duration) report the polymerase's kinetics; a methylated base slows the polymerase, which is how 5mC is called.
-   5. CIRCULAR CONSENSUS: the template is a circle, so the polymerase goes round and round: each pass gives a subread of
-      the insert (forward, then reverse). Single passes have ~5-15% errors; aligning the passes and taking the
-      consensus gives a HiFi read, Q30+ (>= 99.9%) after several passes, with no amplification at any point. */
+      duration, IPD) report the polymerase's kinetics. 5mC at CpG sites is called from these kinetics by a trained
+      model (PacBio primrose / jasmine, a neural network over HiFi kinetics), not read off one pause; the kinetic
+      shift drawn in the trace here is SCHEMATIC.
+   5. CIRCULAR CONSENSUS: the template is a circle, so the polymerase goes round and round: each pass gives a subread,
+      a single pass over a single strand, and successive passes read opposite strands, so their subreads are reverse
+      complements of each other. Single passes have ~5-15% errors; the subreads are put on one strand and compared, and
+      the consensus is a HiFi read: a CCS read whose PREDICTED accuracy is >= Q20, with no amplification at any point.
+      The quality is predicted by the consensus model from how the passes agree; there is no pass-count formula.
+      Wenger et al., Nat Biotechnol 2019: the median read reached Q30 at about 10 passes. The Q shown is illustrative. */
 const BX = 160, BY = 150, SZ = 8, KQ = Math.sqrt(1.5);
 const NM = .7;                                                      // units per nanometre for the ZMW itself
 const ZX0 = 60, ZX1 = 136, ZY0 = 24, ZY1 = 124, ZG = 10, ZF = 100*NM;  // ZMW block: glass ZG thick, film ZF thick (100 nm)
@@ -675,7 +702,25 @@ const ZF0 = SZ + ZG, ZT = ZF0 + ZF;                                  // film bot
 const BASES = 'ACGT', BCOL = ['#43c25c', '#4aa3ff', '#f4c430', '#e2483d'];
 const ALU = matOf('#9ea7ad'), GLASS = matOf('#d9eef1'), PAPER = matOf('#fbfaf3'), HP = '#8a5cd6', PRIM = '#55504a', PHOS = '#ff9f43', SUGAR = '#efe6cf', NEW = '#2f6fbf';
 const NI = 14, NA = 4, NL = NI + NA;                                 // insert bases per pass and adapter beads per pass in the ring (schematic)
-const INS = Array.from({length:NI}, (_, i) => (i*7 + ((i*i) >> 1) + 3*(i % 5)) % 4), METH = 6;   // the 5mC position in the insert
+// ONE canonical insert: its top strand, written 5'->3'. It holds one CpG: C at METH, G at METH + 1 (0-based).
+const INS = [...'GATTACGTCAAGTC'].map(c => BASES.indexOf(c)), METH = 5;
+const comp = b => 3 - b, rc = s => s.slice().reverse().map(comp);    // BASES order ACGT, so 3 - b pairs A-T and C-G
+/* The SMRTbell as one single-stranded circle, listed in READ ORDER: RD[j] is the template base under the polymerase at
+   step j (the polymerase walks the template 3'->5'), -1 on an adapter (hairpin) bead. Each half: NA/2 adapter beads, NI
+   insert beads, NA/2 adapter beads. Half 0 is the bottom strand (complement of INS in this order), so pass 0 makes
+   INS; half 1 = rc(half 0), the top strand, so pass 1 makes rc(INS): round the circle the polymerase makes forward
+   insert, adapter, reverse-complement insert, adapter, and again. COLOUR CONVENTION: ring beads show the TEMPLATE base;
+   pulses, subread letters and the consensus show the INCORPORATED base, its complement comp(b). */
+const HALF = [INS.map(comp)]; HALF[1] = rc(HALF[0]);
+const RD = [0, 1].flatMap(h => [...Array(NA/2).fill(-1), ...HALF[h], ...Array(NA/2).fill(-1)]);
+const rd = j => RD[((j % NP) + NP) % NP];
+// 5mC sits on the template, at the C of a CpG (C then G, 5'->3'). In read order the template runs 3'->5', so the base
+// 3' of that C is the one read just before it (j - 1). The CpG is palindromic: one C on each strand (one per half).
+const METHJ = RD.map((b, j) => b === 1 && RD[j - 1] === 2 ? j : -1).filter(j => j >= 0);
+// schematic kinetic signature: [IPD x, pulse width x] at steps j - m from a 5mC step m (shape and size not to scale)
+const KIN = { 0: [1.5, 1.35], 1: [2.1, 1.2], 2: [1.4, 1.1], 3: [.75, 1] };
+const kinAt = j => { for (const m of METHJ){ const d = (((j - m) % NP) + NP) % NP; if (KIN[d]) return KIN[d]; } return null; };
+const qOf = p => p >= 10 ? 30 : 20;   // ILLUSTRATIVE only: HiFi means predicted >= Q20; Wenger 2019 median reached Q30 at ~10 passes
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v)*t), c01 = v => Math.max(0, Math.min(1, v)), add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mu = w => `style="stroke-width:${w.toFixed(2)}"`;
 const bead = (p, r, col, w = .5, sc = INK) => { const q = P(...p); return `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="${f(r*KQ)}" fill="${col}" stroke="${sc}" stroke-width="${w}"/>`; };
@@ -739,8 +784,9 @@ function zmwBlock(st, m){
 const RING_R = 15, RCTR = [HC[0] - 5, HC[1], ZF0 + 3.2 + RING_R];        // the SMRTbell circle standing in the hole, its bottom at the polymerase
 const POLY = [HC[0] - 5, HC[1], ZF0 + 3.2], NP = 36;                  // polymerase on the floor; beads round the ring
 const ringPt = (i, rot) => { const a = -Math.PI/2 + 2*Math.PI*((i + rot)/NP); return [RCTR[0] + .9*Math.cos(a*2), RCTR[1] + RING_R*Math.cos(a), RCTR[2] + RING_R*Math.sin(a)]; };
-const ringCol = i => { const k = ((i % NP) + NP) % NP, seg = k % (NP/2), ins = seg >= NA/2 && seg < NA/2 + NI; return ins ? BCOL[INS[seg - NA/2]] : HP; };
-const isIns = i => { const seg = (((i % NP) + NP) % NP) % (NP/2); return seg >= NA/2 && seg < NA/2 + NI; };
+// ring bead i is read at step i - NP/2 (the bead at the polymerase is ring index pos + NP/2)
+const ringCol = i => { const b = rd(i - NP/2); return b >= 0 ? BCOL[b] : HP; };
+const isIns = i => rd(i - NP/2) >= 0;
 function molecules(st, m){
   const items = [], put = (at, svg) => items.push({ at, svg }), ph = st.phase, u = st.u;
   if (st.stage === 0 && !ph) return items;
@@ -749,6 +795,7 @@ function molecules(st, m){
   // the template ring, newest synthesis shown as a second strand on the inside over the last few beads
   const pts = Array.from({length:NP}, (_, i) => add(ringPt(i, -rot), lift)), cols = pts.map((_, i) => ringCol(i));
   let s = chain(pts, cols, '#8a8f94', 1.45);
+  for (const j of METHJ){ const q = pts[(j + NP/2) % NP], o = norm([0, q[1] - RCTR[1] - lift[1], q[2] - RCTR[2] - lift[2]]); s += bead(add(q, o.map(v => 2.3*v)), .75, INK, .4, '#f2efe7'); }   // methyl mark on each 5mC (template C of the CpG)
   const nNew = Math.min(st.pos, NP - 2); const inner = []; for (let j = 0; j < nNew; j++){ const i = -j; const a = -Math.PI/2 + 2*Math.PI*((i + (st.pos - rot) + 0)/NP); inner.push([RCTR[0] - 1.2, RCTR[1] + (RING_R - 3.4)*Math.cos(a), RCTR[2] + (RING_R - 3.4)*Math.sin(a)]); }
   if (inner.length > 1) s += chain(inner.map(p => add(p, lift)), inner.map(() => NEW), NEW, 1.15);
   put(add(RCTR, lift), s);
@@ -758,7 +805,7 @@ function molecules(st, m){
   // free nucleotides, dark above the lit zone, in the hole and in the solution above the film
   const pool = [[-14, -9, 34], [-8, 13, 45], [6, -11, 53], [11, 10, 64], [-3, 0, 81], [-17, 14, 92], [8, -3, 101], [-7, -17, 76]];
   pool.forEach((o, i) => { if (ph === 'seq' && i === 2) return; put(add([HC[0] - 6 + o[0], HC[1] + o[1], ZF0 + o[2]], [0, 0, 0]), pdntp([HC[0] - 6 + o[0], HC[1] + o[1], ZF0 + o[2]], i % 4)); });
-  if (ph === 'seq'){ const b = BCOL.indexOf(ringCol(st.pos + NP/2)) >= 0 ? 3 - (BCOL.indexOf(ringCol(st.pos + NP/2))) : 0;   // complement of the template base at the active site
+  if (ph === 'seq'){ // st.base = the incoming dNTP, complement of the template base rd(st.pos) at the active site
     const site = add(POLY, [0, 2.3, 3.5]), pulse = u >= .25 && u < .55, lit = pulse ? 1 : 0;
     if (u < .25){ const p = lerp([HC[0] - 2, HC[1] - 11, ZF0 + 53], site, ease(u/.25)); put(p, pdntp(p, st.base)); }
     else if (u < .55) put(add(site, [0, 0, .5]), pdntp(site, st.base, 1) + halo(site, 5.5, BCOL[st.base], .35));
@@ -776,20 +823,31 @@ function card(y0, w, title, lines, hot, extra = ''){ const x0 = CX, x1 = CX + 1.
     lines.forEach((ln, i) => { if (ln) s += tx(X, y0 + w/2, z1 - 7.6 - 3*i, ln[0], ln[2] || 1.4, ln[1] || INK, 700); }); s += extra; } return s; }
 const subErr = (p, i) => ((p*13 + i*7) % 17) === 3;                   // which bases of pass p are miscalled (schematic ~6%)
 const passes = st => Math.floor(st.pos / (NP/2));
+// subread of pass r: the incorporated bases over that pass's insert (complement of the template), -1 = miscalled
+const subOf = r => Array.from({length:NI}, (_, i) => subErr(r, i) ? -1 : comp(rd(r*NP/2 + NA/2 + i)));
+const orient = (s, r) => r % 2 ? s.slice().reverse().map(b => b < 0 ? b : comp(b)) : s;   // odd passes: reverse complement onto +
+const consensus = p => Array.from({length:NI}, (_, i) => { const v = [0, 0, 0, 0]; for (let r = 0; r < p; r++){ const b = orient(subOf(r), r)[i]; if (b >= 0) v[b]++; } return v.indexOf(Math.max(...v)); });
 function dataCards(st){
   const X = CX + 1.26, F = facing([1,0,0]), p = passes(st), ph = st.phase;
   let trace = '', subs = '', hifi = '';
-  if (F){ // trace: the last 22 pulses, bar height = pulse, gap before it = interpulse duration (longer after the methylated base)
-    const n = Math.min(st.pos, 22), y0 = 110 + 40, z0 = 7; let y = y0;
-    for (let j = n - 1; j >= 0; j--){ const i = st.pos - 1 - (n - 1 - j), ins = isIns(i + NP/2), base = ins ? 3 - BCOL.indexOf(ringCol(i + NP/2)) : -1, gap = (i % NP) % (NP/2) === NA/2 + METH + 1 ? 2.6 : 1.1;
-      y -= gap; trace += fill(pd(on(PX(X), rectUV(y - .9, z0, y, z0 + (ins ? 9 + (i*5 % 4) : 4)))), ins ? BCOL[base] : HP); y -= .9; }
-    trace += line([[X, 110 + 1.5, z0], [X, y0 + .5, z0]], .7) + tx(X + .02, 130, 4.2, 'TIME  (pulse = base; gap = kinetics)', 1.25, '#857d6e', 700) + (st.pos > 8 ? tx(X + .02, 118, 19, 'LONG GAP: 5mC SLOWS IT', 1.2, '#857d6e', 700) : '');
-    // subreads: one row per pass, insert bases with the occasional error in red
-    for (let r = 0; r < Math.min(p, 6); r++){ const z = 21.5 - r*2.9; let txt = ''; for (let i = 0; i < NI; i++){ const b = 3 - INS[r % 2 ? NI - 1 - i : i]; txt += subErr(r, i) ? 'x' : BASES[b]; }
-      subs += tx(X + .02, 70 + 20, z, `P${r + 1} ${r % 2 ? '<' : '>'} ${txt}`, 1.45, INK, 700); }
-    if (p > 6) subs += tx(X + .02, 90, 21.5 - 6*2.9, `... ${p} PASSES`, 1.3, '#857d6e', 700);
-    // HiFi: consensus of the passes
-    if (st.hifi){ let txt = ''; for (let i = 0; i < NI; i++) txt += BASES[3 - INS[i]]; hifi = tx(X + .02, 50, 20, txt, 2, NEW, 800) + tx(X + .02, 50, 16.4, `Q${st.q}: 1 ERROR IN ${Math.round(10**(st.q/10))}`, 1.5, INK, 700) + tx(X + .02, 50, 13.4, `FROM ${p} PASSES, NO PCR`, 1.3, '#857d6e', 700) + tx(X + .02, 50, 10.4, '5mC AT POSITION 7: CALLED', 1.25, '#857d6e', 700) + tx(X + .02, 50, 7.4, 'hifi_reads.bam', 1.3, NEW, 700); }
+  if (F){ // trace: the last pulses, colour = incorporated base, bar width = pulse width, gap before it = interpulse duration (IPD)
+    const n = Math.min(st.pos, 22), y0 = 110 + 40, z0 = 7; let y = y0, last = false; const runs = [];   // runs: y-extents of pulses inside a kinetic window
+    for (let j = n - 1; j >= 0; j--){ const i = st.pos - 1 - (n - 1 - j), t = rd(i), ins = t >= 0, kin = kinAt(i) || [1, 1], w = .9*kin[1];
+      y -= 1.1*kin[0]; if (y - w < 111) break;
+      trace += fill(pd(on(PX(X), rectUV(y - w, z0, y, z0 + (ins ? 9 + (i*5 % 4) : 4)))), ins ? BCOL[comp(t)] : HP);
+      if (kinAt(i)){ if (!last) runs.push([0, y + .3]); runs[runs.length - 1][0] = y - w - .3; } last = !!kinAt(i); y -= w; }
+    for (const [a, b] of runs) trace += seg([[X + .02, a, z0 - 1.1], [X + .02, b, z0 - 1.1]], HP, 1.4);
+    if (runs.length) trace += tx(X + .02, 130, 21.6, 'SCHEMATIC: KINETICS SHIFT AT CpG', 1.15, HP, 700);
+    trace += line([[X, 110 + 1.5, z0], [X, y0 + .5, z0]], .7) + tx(X + .02, 130, 4.2, 'TIME  (pulse = base; gap = kinetics)', 1.25, '#857d6e', 700);
+    // subreads: one row per pass, read off the same ring (pulses = complement of the template), errors as x;
+    // once the HiFi read is built, odd passes (the other strand) are shown reverse-complemented onto the + strand, in blue
+    for (let r = 0; r < Math.min(p, 6); r++){ const z = 21.5 - r*2.9, fl = st.hifi && r % 2, s = fl ? orient(subOf(r), r) : subOf(r);
+      subs += tx(X + .02, 70 + 20, z, `P${r + 1} ${r % 2 && !fl ? '-' : '+'} ${s.map(b => b < 0 ? 'x' : BASES[b]).join('')}`, 1.45, fl ? NEW : INK, 700); }
+    if (st.hifi) subs += tx(X + .02, 90, 21.5 - 6*2.9, `BLUE: FLIPPED (REV-COMP) TO +`, 1.2, NEW, 700);
+    else if (p > 6) subs += tx(X + .02, 90, 21.5 - 6*2.9, `... ${p} PASSES`, 1.3, '#857d6e', 700);
+    // HiFi: per-position majority of all p passes once oriented to the + strand; the 5mC (top-strand C of the CpG) in purple
+    if (st.hifi){ const cs = consensus(p), txt = cs.map((b, i) => i === METH ? `<tspan fill="${HP}">${BASES[b]}</tspan>` : BASES[b]).join('');
+      hifi = tx(X + .02, 50, 20, txt, 2, NEW, 800) + tx(X + .02, 50, 16.6, `PREDICTED Q${st.q} (ILLUSTRATIVE)`, 1.3, INK, 700) + tx(X + .02, 50, 13.8, `1 ERROR IN ${Math.round(10**(st.q/10))}; ${p} PASSES, NO PCR`, 1.2, '#857d6e', 700) + tx(X + .02, 50, 11, `5mC AT CpG (BASE ${METH + 1}): MODEL CALL`, 1.2, HP, 700) + tx(X + .02, 50, 8, 'hifi_reads.bam', 1.3, NEW, 700); }
     else hifi = tx(X + .02, 50, 16, p < 3 ? 'NEED 3+ PASSES' : 'PRESS BUILD HiFi READ', 1.5, '#857d6e', 700); }
   const bx = y => [[CX, y, 2], [CX + 1.3, y + 40, 30]];
   return [ { box: bx(110), svg: card(110, 40, 'ZMW TRACE (REAL TIME)', [], ph === 'seq' && st.u >= .25 && st.u < .55, trace) }, { box: bx(70), svg: card(70, 40, 'SUBREADS: ONE PER PASS', [], false, subs) }, { box: bx(30), svg: card(30, 40, 'HiFi READ: CONSENSUS', [], !!st.hifi, hifi) } ];
@@ -812,12 +870,12 @@ function play(st, name, secs, note2, then){ st.phase = name; st.u = 0; if (note2
   ui.animate(dt => { st.u = Math.min(1, st.u + dt/secs); if (st.u >= 1){ st.phase = null; if (then) then(); return false; } return true; }); }
 function loadZ(st){ if (st.phase) return ui.flash('One moment'); if (st.stage) return ui.flash('Already loaded'); st.stage = 1; play(st, 'load', 2.6, 'The polymerase-SMRTbell complex settles in and is fixed to the glass floor of the ZMW'); }
 function stepBase(st, auto){ if (!auto && st.phase) return ui.flash('One moment'); if (!st.stage) return ui.flash('Load the complex first');
-  const tb = ringCol(st.pos + NP/2); st.base = BCOL.indexOf(tb) >= 0 ? 3 - BCOL.indexOf(tb) : (st.pos % 4);
-  const first = st.pos === 0, slow = (st.pos % NP) % (NP/2) === NA/2 + METH + 1;
-  play(st, 'seq', slow ? 1.5 : .8, first ? 'A matching dNTP is held: its dye flashes in the lit zone (a pulse); the dye leaves with the phosphates' : slow ? 'A methylated base: the polymerase pauses longer, which is how 5mC is detected' : '', () => { st.pos++; if (st.running) stepBase(st, true); }); }
+  const t = rd(st.pos); st.base = t >= 0 ? comp(t) : (st.pos % 4);    // incoming dNTP = complement of the template base
+  const first = st.pos === 0, kin = kinAt(st.pos), at5mC = METHJ.includes(((st.pos % NP) + NP) % NP);
+  play(st, 'seq', .8*(kin ? kin[0] : 1), first ? 'A matching dNTP is held: its dye flashes in the lit zone (a pulse); the dye leaves with the phosphates' : at5mC ? 'At this CpG the pulse widths and gaps shift (schematic): a trained model calls 5mC at CpG sites from such kinetics, not from one pause' : '', () => { st.pos++; if (st.running) stepBase(st, true); }); }
 function toggleRun(st){ if (!st.stage) return ui.flash('Load the complex first'); st.running = !st.running; if (st.running && !st.phase) stepBase(st, true); if (!st.running) ui.flash('Paused', 1200); }
 function buildHiFi(st){ if (st.phase) return ui.flash('One moment'); const p = passes(st); if (p < 3) return ui.flash('Needs at least 3 passes round the circle: keep sequencing');
-  st.running = false; st.q = Math.min(40, Math.round(10 + 5.2*p)); st.hifi = true; ui.flash(`Consensus of ${p} passes: single-pass errors fall out, giving one HiFi read at Q${st.q}`, 3600); }
+  st.running = false; st.q = qOf(p); st.hifi = true; ui.flash(`${p} passes put on one strand and compared: the model predicts the read's quality from their agreement. HiFi = predicted Q20+; Q${st.q} here is illustrative`, 4200); }
 ui = mountFigure({
   fig:'32', turn:'full', title:'SMRT Cell and ZMW (PacBio HiFi)',
   size:[BX, BY, ZT + 26], palette:'mustard',
@@ -826,8 +884,8 @@ ui = mountFigure({
   buttons:[ { label:'Load complex', onClick: st => loadZ(st) }, { label:'Next base', onClick: st => stepBase(st) }, { label:'Run / pause', onClick: st => toggleRun(st) }, { label:'Build HiFi read', onClick: st => buildHiFi(st) },
     { label:'Reset', onClick: st => { if (st.phase) return ui.flash('One moment'); st.stage = 0; st.pos = 0; st.running = false; st.hifi = false; st.q = 0; } },
     { label:'Next: Revio', onClick: () => { location.href = 'sequencer.html'; } }, { label:'SMRTbell prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'Passes', value: passes(st) }, { label:'Bases read', small:true, value: st.pos }, { label:'HiFi Q', small:true, value: st.hifi ? 'Q' + st.q : '-' } ],
-  params:(st, q) => { for (const k of ['stage', 'pos', 'u', 'q']) if (q.has(k)) st[k] = +q.get(k); if (q.has('phase')) st.phase = q.get('phase'); if (q.has('base')) st.base = +q.get('base'); if (q.get('hifi') === '1') st.hifi = true; },
+  stats: st => [ { label:'Passes', value: passes(st) }, { label:'Bases read', small:true, value: st.pos }, { label:'HiFi Q (illus.)', small:true, value: st.hifi ? 'Q' + st.q : '-' } ],
+  params:(st, q) => { for (const k of ['stage', 'pos', 'u', 'q']) if (q.has(k)) st[k] = +q.get(k); if (q.has('phase')) st.phase = q.get('phase'); if (q.has('base')) st.base = +q.get('base'); if (q.get('hifi') === '1'){ st.hifi = true; if (!st.q) st.q = qOf(passes(st)); } },
 });
 xrMount(() => ui, () => '', { labelsOnly:true });
 </script>
@@ -848,7 +906,7 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
 .zchip{position:absolute;right:2px;bottom:6px;display:flex;align-items:center;gap:2px;font:600 11px ui-monospace,Menlo,monospace;
  background:rgba(242,239,231,.88);border:1px solid rgba(35,30,22,.25);border-radius:999px;padding:2px;z-index:3;user-select:none}
 .zchip button{all:unset;cursor:pointer;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;color:#231e16}
-.zchip button:hover{background:rgba(35,30,22,.08)}.zchip .zp{min-width:44px}</style>
+.zchip button:hover{background:rgba(35,30,22,.08)}.zchip button:focus-visible{outline:2px solid #231e16;outline-offset:2px}.zchip .zp{min-width:44px}</style>
 <script>(() => { const fig = document.getElementById("fig"); if (!fig) return;
   const wrap = document.createElement("div"); wrap.className = "zwrap"; fig.parentNode.insertBefore(wrap, fig); wrap.appendChild(fig);
   const chip = document.createElement("div"); chip.className = "zchip";
@@ -918,7 +976,7 @@ html body .kpad .go small{display:none}html body .kpad .go.down{transform:transl
 .lgd{grid-template-columns:1fr 1fr;gap:2px 8px;margin:4px 0 12px;font:700 10.5px/1.25 ui-monospace,Menlo,monospace;letter-spacing:.03em;color:#231e16}
 .lgd button{all:unset;display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px;border-radius:7px;-webkit-tap-highlight-color:transparent}
 .lgd b{flex:none;min-width:17px;height:17px;padding:0 3px;box-sizing:border-box;border-radius:999px;border:1.2px solid #231e16;background:#fff4d6;text-align:center;font:800 10px/15px ui-monospace,Menlo,monospace}
-.lgd .on b{background:var(--accent,#f4b829)}.lgd .sel{background:rgba(35,30,22,.09)}.lgd .sel b{background:#231e16;color:#fff4d6}</style>
+.lgd button:focus-visible{outline:2px solid #231e16;outline-offset:1px}.lgd .on b{background:var(--accent,#f4b829)}.lgd .sel{background:rgba(35,30,22,.09)}.lgd .sel b{background:#231e16;color:#fff4d6}</style>
 <script>(() => { const fig = document.getElementById("fig"); if (!fig) return;
   const lg = document.createElement("div"); lg.className = "lgd"; const at = document.querySelector(".zwrap") || fig; at.parentNode.insertBefore(lg, at.nextSibling);
   const hs = document.createElement("style"); document.head.appendChild(hs);
