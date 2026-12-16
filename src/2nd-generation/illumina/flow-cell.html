@@ -6,6 +6,14 @@
 /* Flow cell close-up: an eight-lane flow cell (6x life size); a patch of one lane's glass magnified to molecular scale;
    and the data the run leaves behind, as file cards along the front of the bench.
 
+   WHICH ILLUMINA: a classical example, not a current instrument. Non-patterned flow cell (random lawn, clusters by
+   bridge amplification), four-channel detection (one dye per base, MiSeq-style chemistry), 8 lanes as on the
+   HiSeq 2500 high output flow cell (HiSeq 2500 System Guide 15035786 v03: "High output flow cell (8 lanes)").
+   Current instruments differ: two-channel (NovaSeq X, NovaSeq 6000, NextSeq, MiniSeq, MiSeq i100) or one-channel
+   (iSeq 100) detection; patterned flow cells (NovaSeq 6000 and X, NextSeq 1000/2000, MiSeq i100, iSeq 100) with
+   clusters only in nanowells, made by exclusion amplification. Lanes: MiSeq 1, NextSeq 550 4, NovaSeq 6000 SP/S1/S2
+   2 and S4 4, NovaSeq X 1.5B 2 and 10B/25B 8.
+
    SCALE OF THE MOLECULAR PATCH (one scale for everything on it)
      one bead = one nucleotide, 0.34 nm apart along a strand (B-DNA rise); the two strands of a duplex ~2 nm apart
      dNTP ~1 nm long: base + sugar + three phosphates
@@ -39,7 +47,7 @@
    DATA  camera images -> base calls (one .bcl per cycle, with a quality score) -> demultiplexed by index ->
          FASTQ per library: R1 (read 1), R2 (read 2), and I1 (index read) when index files are written.
 
-   PARTS  flow cell: carrier . glass . 4 lanes with imaging tiles . 4 inlet + 4 outlet ports . grip . barcode
+   PARTS  flow cell: carrier . glass . 8 lanes with imaging tiles . 8 inlet + 8 outlet ports . grip . barcode
           patch: glass . P5 / P7 oligos . library duplex . template . forward / reverse strands . polymerase
           (fingers, palm, thumb) . dNTPs (base, sugar, 3 phosphates) . pyrophosphate . primer . labelled blocked dNTPs
           data: camera image . base-call file . three FASTQ cards */
@@ -132,8 +140,8 @@ const OFF = [DUP, 0, 0];
 const libT = j => [76, 40 + DZ*j, 44], libC = j => [76 + DUP, 40 + DZ*j, 44];
 const IDX = Array.from({length:N}, (_, k) => k);
 
-/* ---------- the flow cell, 6x: four lanes ---------- */
-const FX = 6, FY = 70, FG = 6, NL = 8, LW = .3, laneU = i => .55 + i*.4;      // eight lanes (the classic HiSeq layout)
+/* ---------- the flow cell, 6x: eight lanes ---------- */
+const FX = 6, FY = 70, FG = 6, NL = 8, LW = .3, laneU = i => .55 + i*.4;      // eight lanes (as the HiSeq 2500 high output flow cell)
 function flowCell(st){
   const z0 = 2, z1 = 5.6, zt = z1 + .04, g = FG;
   const R = (u0, v0, u1, v1, dz = 0) => [[FX + u0*g, FY + v0*g, zt + dz], [FX + u1*g, FY + v0*g, zt + dz], [FX + u1*g, FY + v1*g, zt + dz], [FX + u0*g, FY + v1*g, zt + dz]];
@@ -365,7 +373,7 @@ function scene(st, m){
   for (const y of CY) s += castShadow(cs([CX, y, 2], [CX + 1.2, y + 22, 26]), 2, btop);
   s += byDepth([{ box: [[FX, FY, 2], [FX + 25.2, FY + 66, 6]], svg: flowCell(st) }, { box: [[44, 30, 2], [162, 142, 70]], svg: micro(st, m) }, ...dataCards(st)]);
   const g = FG;
-  s += xrCallouts([{ at: [FX + (laneU(0) + LW/2)*g, FY + 8*g, 5.7], text: 'LANES 1 TO 8', on: !!st.anim }, { at: [FX + (laneU(7) + LW/2)*g, FY + 4.1*g, 5.7], text: 'IMAGING TILE', on: st.anim === 'sbs' },
+  s += xrCallouts([{ at: [FX + (laneU(0) + LW/2)*g, FY + 8*g, 5.7], text: '8 LANES (HISEQ 2500)', on: !!st.anim }, { at: [FX + (laneU(7) + LW/2)*g, FY + 4.1*g, 5.7], text: 'IMAGING TILE', on: st.anim === 'sbs' },
     { at: [FX + (laneU(7) + LW/2)*g, FY + 9.65*g, 5.7], text: 'INLET PORTS', on: false }, { at: [FX + (laneU(7) + LW/2)*g, FY + 1.35*g, 5.7], text: 'OUTLET PORTS', on: false },
     
     ...(facing([1,0,0]) ? [{ at: [CX + 1.3, CY[1] - 1.2, 22], text: 'DEMULTIPLEX BY INDEX', on: st.seq >= SHOWN }, { at: [CX + 1.3, CY[3] + 11, 26], text: 'FASTQ FILES PER LIBRARY', on: st.seq >= SHOWN }, { at: [CX + 1.3, CY[5] + 4, 26], text: 'NEXT: QC, TRIM, ALIGN', on: st.read === 2 && st.seq >= SHOWN }] : []),
@@ -387,17 +395,17 @@ function extend(st){ if (busy(st)) return; if (st.lib < 2) return ui.flash('Hybr
   let told = false; ui.animate(() => { if (st.anim !== 'ext') return false; if (st.u > .72 && !told){ told = true; ui.flash('The original library strands are washed away; only the fixed copies stay', 3200); } return true; }); }
 function amplify(st){ if (busy(st)) return; if (st.lib < 3) return ui.flash('Make the first copy first: Extend');
   if (st.seq >= 0) return ui.flash('The strands are linearized already'); if (st.rounds >= 3) return ui.flash('The cluster is full: sequence it');
-  st.rounds++; play(st, 'amp', 6, st.rounds < 3 ? 'Each strand bridges to a free oligo; polymerase copies it: forward makes reverse, reverse makes forward' : 'Round 3. Rounds 4 to about 35 are not shown: each cluster ends with about 1000 copies'); }
+  st.rounds++; play(st, 'amp', 6, st.rounds < 3 ? 'Non-patterned lawn: each strand bridges to a free oligo; polymerase copies it, forward makes reverse and back' : 'Round 3. Rounds 4 to about 35 are not shown: each cluster ends with about 1000 copies'); }
 // Sequence runs a whole read; if the cluster is not full yet it finishes the bridge amplification first
 function sequence(st, auto){ if (!auto && busy(st)) return; if (st.lib < 3) return ui.flash('Make the first copy first: Extend');
   const again = () => sequence(st, true);
-  if (st.rounds < 3){ st.rounds++; return play(st, 'amp', 5, st.rounds < 3 ? 'First the clusters: bridge amplification, round ' + st.rounds : 'Round 3. Rounds 4 to about 35 are not shown: about 1000 copies per cluster', again); }
+  if (st.rounds < 3){ st.rounds++; return play(st, 'amp', 5, st.rounds < 3 ? 'First the clusters: bridge amplification (non-patterned), round ' + st.rounds : 'Round 3. Rounds 4 to about 35 are not shown: about 1000 copies per cluster', again); }
   if (st.seq < 0){ st.seq = 0; return play(st, 'lin', 2.6, st.read === 2 ? 'Forward strands are cut off, 3 ends blocked; primer 2 binds the reverse strands' : 'Reverse strands are cut off, free 3 ends are blocked; primer 1 binds', again); }
   if (st.seq >= SHOWN){ if (st.read === 2) return ui.flash('Both reads are complete: FASTQ files for this library');
     if (!st.idx){ st.idx = 6; return play(st, 'idx', 3.4, 'Index 1 read: read 1 copy is stripped; an index primer reads the i7 barcode', again); }
     if (!st.idx2){ st.idx2 = 6; return play(st, 'idx2', 4.4, 'Index 2 read: the strand end bends to a P5 oligo, which is extended to read i5'); }
     return ui.flash('Read 1 and both index reads are done: Turn around for read 2'); }
-  st.seq++; play(st, 'sbs', 2.1, st.seq === 1 ? 'Polymerase adds ONE dNTP with a dye and a 3 block; the camera reads the colour' : st.seq === 2 ? 'Every cycle: add one base, wash, image, cleave dye and block' : st.seq === SHOWN ? 'Cycles 8 to 149 are not shown: a real read is 150 cycles' : '', again); }
+  st.seq++; play(st, 'sbs', 2.1, st.seq === 1 ? 'Polymerase adds ONE dNTP with a dye and a 3 block; four channels read the colour' : st.seq === 2 ? 'Every cycle: add one base, wash, image, cleave dye and block' : st.seq === SHOWN ? 'Cycles 8 to 149 are not shown: a real read is 150 cycles' : '', again); }
 function turnAround(st){ if (busy(st)) return; if (st.read === 2) return ui.flash('Already turned around: Sequence read 2');
   if (st.seq < SHOWN || !st.idx2) return ui.flash('Finish read 1 and the index reads first: Sequence');
   st.read = 2; st.seq = -1; play(st, 'turn', 7, '3 ends are unblocked; the forward strands bridge again and polymerase rebuilds the reverse strands'); }
