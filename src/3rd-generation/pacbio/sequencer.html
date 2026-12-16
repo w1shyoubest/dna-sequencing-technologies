@@ -5,8 +5,10 @@
 <script src="core.js"></script>
 <script>
 /* PacBio Revio-style instrument. From PacBio's Revio page: four independent sequencing stages (up to 4 SMRT Cells at
-   once), 25 M ZMWs per SMRT Cell, 12 h (0.5-5 kb) to 24 h (5-10 kb) to 30 h (20-25 kb) per cell, 70-120 Gb HiFi per
-   cell for 10-25 kb inserts, up to 480 Gb/day, 99.95% read accuracy (Q33), onboard NVIDIA GPUs running DeepConsensus
+   once), 25 M ZMWs per SMRT Cell, acquisition time per SMRT Cell 12 h (0.5-5 kb), 24 h (5-10 kb), 30 h (20-25 kb
+   libraries), 100-120 Gb HiFi per SMRT Cell acquisition for 15-25 kb libraries, up to 480 Gb/day, 99.95% read
+   accuracy (Q33); with SPRQ-Nx chemistry a SMRT Cell is multi-use (3 acquisitions, 300-360 Gb per cell). The figure
+   shows ONE acquisition per cell: a 20-25 kb library, 30 h, ~100 Gb. Onboard NVIDIA GPUs running DeepConsensus
    and methylation calling, output hifi_reads.bam; 92.7 W x 91.4 D x 174.5 H cm, 465 kg; the work deck is isolated from
    the stages so consumables can be loaded while runs continue; sequencing plates carry an NFC tag.
    Drawn at 0.5 unit per cm (so the cabinet is 46 x 46 x 87 units). The internal layout is an approximation.
@@ -43,8 +45,8 @@ function sqPrismY(prof, y0, y1, m, w = 1){ const A = prof.map(([x, z]) => [x, y0
   return s + ink(pd([A[0], B[0], B[3], A[3]]), w*.7) + ink(pd([A[1], B[1], B[2], A[2]]), w*.7) + hullInk([...A, ...B], w + .8); }
 const doorProf = a => { const t = a*95*Math.PI/180, c = Math.cos(t), s = Math.sin(t); return [[0,0],[.6,0],[.6,22],[0,22]].map(([dx, dz]) => [XF + .15 + dx*c + dz*s, ZDECK - 3 - dx*s + dz*c]); };
 
-/* ---------- per-cell run state: hours of a 24 h run, HiFi Gb, phase ---------- */
-const HRS = 24, GB = 100;
+/* ---------- per-cell run state: hours of one 30 h acquisition (20-25 kb library), HiFi Gb, phase ---------- */
+const HRS = 30, GB = 100;   // one acquisition of a 20-25 kb library (30 h); ~100 Gb (100-120 Gb for 15-25 kb libraries)
 const cellPh = c => c.run === 'done' ? 'done' : c.run === 'run' ? (c.h < 1.5 ? 'prime' : 'seq') : c.run === 'idle' ? 'idle' : c.run;
 const gbOf = c => c.run === 'done' ? GB : c.run === 'run' ? Math.round(GB*c01((c.h - 1.5)/(HRS - 1.5))) : 0;
 
@@ -146,8 +148,8 @@ const blocked = st => st.busy ? (ui.flash('One moment'), true) : false;
 function loadTray(st){ if (blocked(st)) return; if (st.tray) return ui.flash('The tray is already on the deck'); chain(st, [[.5, u => st.door = u], [1.0, u => st.trayT = .6*u], [.6, u => st.trayT = .6 + .4*u], ...(st.plate ? [[.5, u => st.door = 1 - u]] : [])], () => { st.tray = 1; }); }
 function loadPlate(st){ if (blocked(st)) return; if (st.plate) return ui.flash('The plate is already on the deck'); chain(st, [...(st.door < .5 ? [[.5, u => st.door = u]] : []), [1.0, u => st.plateT = .6*u], [.6, u => st.plateT = .6 + .4*u], [.5, u => st.door = 1 - u]], () => { st.plate = 1; }); }
 function startCell(st, i){ if (blocked(st)) return; const c = st.cells[i]; if (!st.tray) return ui.flash('Load the SMRT Cell tray first'); if (!st.plate) return ui.flash('Load the sequencing plate first'); if (c.run !== 'idle') return ui.flash('Cell ' + (i + 1) + (c.run === 'done' ? ' is finished' : ' is running'));
-  st.moving = true; const y = CY[i]; chain(st, [[.6, u => { st.rx = XF - 12 + ( XF - 7 - (XF - 12))*u; st.ry = Y0 + 10 + (Y0 + 10 + 1.5 + i*4.75 + 1.8 - (Y0 + 10))*u; }], [.5, u => { st.ry = st.ry + (y - st.ry)*u; st.rx = XF - 7 + (XB + 19 - (XF - 7))*u; }]], () => { c.on = 1; c.run = 'run'; c.h = 0; st.moving = false; ui.flash('Cell ' + (i + 1) + ' on stage ' + (i + 1) + ': library loaded, 24 h run starts; other cells can start any time', 3000); runLoop(); }); }
-function runLoop(){ if (loopOn) return; loopOn = true; ui.animate(dt => { let busy = false; for (const c of ui.st.cells){ if (c.run !== 'run') continue; busy = true; c.h += dt*2.4; if (c.h >= HRS){ c.h = HRS; c.run = 'done'; ui.flash('A cell finished: ~100 Gb of HiFi reads, Q30+, in hifi_reads.bam', 2800); } } if (!busy) loopOn = false; return busy; }); }
+  st.moving = true; const y = CY[i]; chain(st, [[.6, u => { st.rx = XF - 12 + ( XF - 7 - (XF - 12))*u; st.ry = Y0 + 10 + (Y0 + 10 + 1.5 + i*4.75 + 1.8 - (Y0 + 10))*u; }], [.5, u => { st.ry = st.ry + (y - st.ry)*u; st.rx = XF - 7 + (XB + 19 - (XF - 7))*u; }]], () => { c.on = 1; c.run = 'run'; c.h = 0; st.moving = false; ui.flash('Cell ' + (i + 1) + ' on stage ' + (i + 1) + ': library loaded, 30 h acquisition (20-25 kb library) starts; other cells can start any time', 3000); runLoop(); }); }
+function runLoop(){ if (loopOn) return; loopOn = true; ui.animate(dt => { let busy = false; for (const c of ui.st.cells){ if (c.run !== 'run') continue; busy = true; c.h += dt*2.4; if (c.h >= HRS){ c.h = HRS; c.run = 'done'; ui.flash('A cell finished one acquisition: ~100 Gb HiFi (15-25 kb library) in hifi_reads.bam. SPRQ-Nx cells are multi-use', 3200); } } if (!busy) loopOn = false; return busy; }); }
 function unloadAll(st){ if (blocked(st)) return; if (st.cells.some(c => c.run === 'run')) return ui.flash('A cell is still running'); if (!st.tray && !st.plate) return ui.flash('Nothing to unload');
   chain(st, [[.5, u => st.door = u], ...(st.plate ? [[.6, u => st.plateT = 1 - .4*u], [1.0, u => st.plateT = .6*(1 - u)]] : []), ...(st.tray ? [[.6, u => st.trayT = 1 - .4*u], [1.0, u => st.trayT = .6*(1 - u)]] : []), [.5, u => st.door = 1 - u]], () => { st.tray = st.plate = 0; st.cells.forEach(c => { c.on = 0; c.run = 'idle'; c.h = 0; }); }); }
 ui = mountFigure({
@@ -160,7 +162,7 @@ ui = mountFigure({
     { label:'Unload', onClick: st => unloadAll(st) },
     { label:'SMRT Cell + ZMW', onClick: () => { location.href = 'smrt-cell.html'; } }, { label:'SMRTbell prep', onClick: () => { location.href = 'library-prep.html'; } },
     { label:'Illumina sequencer', onClick: () => { location.href = '../../2nd-generation/illumina/sequencer.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'Cells running', value: st.cells.filter(c => c.run === 'run').length }, { label:'HiFi so far', small:true, value: st.cells.reduce((a, c) => a + gbOf(c), 0) + ' Gb' }, { label:'Finished', small:true, value: st.cells.filter(c => c.run === 'done').length + '/4' } ],
+  stats: st => [ { label:'Cells running', value: st.cells.filter(c => c.run === 'run').length }, { label:'HiFi, 1 acquisition per cell', small:true, value: st.cells.reduce((a, c) => a + gbOf(c), 0) + ' Gb' }, { label:'Finished', small:true, value: st.cells.filter(c => c.run === 'done').length + '/4' } ],
   acts:{ door: st => st.tray ? unloadAll(st) : loadTray(st), tray: st => loadTray(st), plate: st => loadPlate(st), screen: st => startCell(st, st.cells.findIndex(c => c.run === 'idle')) },
   params:(st, q) => { if (q.get('tray') === '1'){ st.tray = 1; st.trayT = 1; } if (q.get('plate') === '1'){ st.plate = 1; st.plateT = 1; } for (const k of ['door', 'trayT', 'plateT']) if (q.has(k)) st[k] = +q.get(k);
     if (q.has('cells')) q.get('cells').split(',').forEach((v, i) => { const c = st.cells[i]; if (!c) return; if (v === 'run'){ c.on = 1; c.run = 'run'; c.h = 10; } else if (v === 'done'){ c.on = 1; c.run = 'done'; c.h = HRS; } });
