@@ -10,4 +10,8 @@ Open the [overview](../../../index.html) in Live Preview. The [original review](
 
 ## Bibliography scope
 
-All 12 DOI titles were matched to publication records in this pass, 11 via Crossref and Goodwin et al. via [PubMed](https://pubmed.ncbi.nlm.nih.gov/27184843/). Title checks do not establish scientific claims. The linked documents above support the specific claims reviewed. The historical list retains its original access notes. Some background papers were accessible only as records or abstracts. No claim of full-text review of all references is made. The additional pore close-up bibliography and unconfirmed reading suggestions remain outside this six-page follow-up.
+All 12 DOI titles were matched to publication records in this pass, 11 via Crossref and Goodwin et al. via [PubMed](https://pubmed.ncbi.nlm.nih.gov/27184599/). Title checks do not establish scientific claims. The linked documents above support the specific claims reviewed. The historical list retains its original access notes. Some background papers were accessible only as records or abstracts. No claim of full-text review of all references is made. The additional pore close-up bibliography and unconfirmed reading suggestions remain outside this six-page follow-up.
+
+## Rebuild and playback checks
+
+The build consistency check passed. Headless Chrome exercised 40 actions across six pages, including reset and navigation checks. No runtime errors or navigation failures were reported. All six had a 390 px document width at a 390 px viewport. Visual review remains with Zi.
