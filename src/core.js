@@ -429,12 +429,12 @@ function mountFigure(cfg){
   // One frame driver for every running animation: each frame runs all the steps, then draws once (two animations at
   // the same time no longer draw twice). It follows the screen's frames, with a timer fallback for when frames don't
   // come (headless shots, a hidden tab). ui.invalidate() asks for one redraw on the next frame (used while dragging).
-  const steps = new Set(); let driving = false, lastT = 0, fbT = 0;
-  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT);
+  const steps = new Set(); let driving = false, lastT = 0, fbT = 0, rafT = 0;
+  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT); cancelAnimationFrame(rafT);   // whichever of the two came first cancels the other
     const now = performance.now(), dt = Math.max(0, Math.min(.05, (now - lastT) / 1000)); lastT = now;
     for (const s of [...steps]) if (s(dt) === false) steps.delete(s);
     ui.render(); if (steps.size) drive(); };
-  const drive = () => { if (driving) return; driving = true; requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
+  const drive = () => { if (driving) return; driving = true; rafT = requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
   ui.animate = step => { if (!steps.size && !driving) lastT = performance.now(); steps.add(step); drive(); };
   ui.invalidate = () => drive();
 

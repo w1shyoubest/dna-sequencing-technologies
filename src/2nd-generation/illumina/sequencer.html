@@ -17,7 +17,11 @@
       cartridge -> sipper -> valve -> inlet tube -> manifold -> flow cell lane -> outlet tube -> syringe.
       Polymerase adds ONE fluorescent, blocked base to every strand.
    4. LEDs light the lane, the objective scans along it and the camera photographs the clusters: colour = base.
-   5. Buffer washes through, the dye and block are cleaved, the syringe empties into the waste bottle. Repeat.
+   5. Cleavage mix (from the cartridge) takes the dye and the 3' block off; then buffer washes through and the syringe
+      empties into the waste bottle. Repeat.
+   WHICH ILLUMINA: a classical four-channel example (one dye per base, MiSeq style: one lane, random clusters by bridge
+   amplification). Two-channel instruments (NextSeq 1000/2000, NovaSeq X, MiSeq i100) use two dyes and call G from no
+   signal; iSeq 100 is one-channel. The base colours on the screen and the red/green lamps are schematic.
 
    PARTS (each fixed to the one named)
    CASE       rounded shell . fascia . touch screen . flow cell door (top hinge) . chiller door (bottom hinge) .
@@ -85,17 +89,20 @@ function sqSort(parts){
 /* ---------- run state derived from (run, cyc, ph) ---------- */
 function sim(st){
   const run = st.run === 'run', ph = st.ph, amp = st.run === 'clu' || st.run === 'turn';   // amp: bridge amplification on the flow cell
-  const flow = (run && ph < .35) || amp, img = run && ph >= .35 && ph < .8, wash = run && ph >= .8;
-  const ci = img ? (ph - .35)/.45 : 0;
-  return { run: run || amp, amp, flow, img, wash, ci,
-    cy: 61 + 6*(img ? ci : wash ? 1 - (ph - .8)/.2 : 0),                       // carriage centre along the lane
-    pl: amp ? (ph*3) % 1 : flow ? ph/.35 : img ? 1 : wash ? 1 - (ph - .8)/.2 : 0,                 // syringe fill
-    va: (flow || img || !run || amp ? 0 : ease((ph - .8)/.2)) * Math.PI,               // valve rotor: 0 = cartridge, 180 = buffer
+  const flow = (run && ph < .35) || amp, img = run && ph >= .35 && ph < .8, clv = run && ph >= .8 && ph < .9, wash = run && ph >= .9, post = clv || wash;
+  const ci = img ? (ph - .35)/.45 : 0;   // clv: cleavage mix from the cartridge takes dye and 3' block off; wash: buffer from the bottle
+  // the syringe is downstream: it empties to waste, then pulls the next liquid through the lane.
+  // clv: out (.8-.85), cleavage mix in (.85-.9). wash: out, buffer in, out again (thirds of .9-1)
+  const uc = (ph - .8)/.1, uw = (ph - .9)/.1, clvIn = clv && uc >= .5, bufIn = wash && uw >= 1/3 && uw < 2/3, out = (clv && !clvIn) || (wash && !bufIn);
+  return { run: run || amp, amp, flow, img, clv, wash, post, ci, clvIn, bufIn, out,
+    cy: 61 + 6*(img ? ci : post ? 1 - (ph - .8)/.2 : 0),                       // carriage centre along the lane
+    pl: amp ? (ph*3) % 1 : flow ? ph/.35 : img ? 1 : clv ? Math.abs(2*uc - 1) : wash ? (uw < 1/3 ? 1 - 3*uw : uw < 2/3 ? 3*uw - 1 : 3 - 3*uw) : 0,   // syringe fill
+    va: (wash ? ease(clamp01(uw*5)) : 0) * Math.PI,                                    // valve rotor: 0 = cartridge, 180 = buffer
     called: Math.min(NCYC, st.cyc + (run && ph >= .8 ? 1 : 0)) };
 }
 const readOf = n => [0, 4].map(o => { const k = Math.max(0, Math.min(4, n - o)), r = Array.from({length:k}, (_, c) => BASES[baseOf(0, o + c)]).join(''); return k === 4 ? r.slice(0, 3) + '..' + r[3] : r; }).filter(Boolean).join(' ');
 const cycNo = st => st.run === 'idle' || st.run === 'clu' ? 0 : st.run === 'done' || st.run === 'turn' ? RLEN : CYCN[st.cyc % 4];
-const reagKey = sm => sm.amp ? 'amp' : sm.flow ? 'inc' : sm.img ? 'scan' : sm.wash ? 'clv' : '';
+const reagKey = sm => sm.amp ? 'amp' : sm.flow ? 'inc' : sm.img ? 'scan' : sm.clv ? 'clv' : '';
 const ACTIVE = st => st.run === 'run' || st.run === 'clu' || st.run === 'turn';
 
 /* ---------- consumables ---------- */
@@ -113,18 +120,18 @@ function sqFlowCell(x0, y0, z, xa, xb, st){
   const sm = sim(st), used = st.run !== 'idle';
   let s = box(a, y0, z, b, y0 + 11, z + .6, FCM, toneI, .8), r;
   if ((r = rect(.6, 1.6, 3.6, 9.4))) s += shape(r, CLEAR.l, .6);
-  for (let i = 0; i < 8; i++){ const u = .68 + i*.36;                                  // eight lanes, each with its own ports
-    if ((r = rect(u, 2.1, u + .26, 8.9))) s += shape(r, sm.flow ? '#ffc4dd' : sm.wash ? '#bfdcff' : '#cdeef4', .3);
-    for (const v of [1.5, 9.75]) if (x0 + u + .13 > a + .2 && x0 + u + .13 < b - .2) s += fill(pd(on(PZ(zt), ellUV(x0 + u + .13, y0 + v, .12, .12, 6))), METAL.l); }
+  if ((r = rect(.68, 2.1, 3.46, 8.9))) s += shape(r, sm.flow ? '#ffc4dd' : sm.clv ? '#fbeeb4' : sm.wash ? '#bfdcff' : '#cdeef4', .3);   // one lane (MiSeq style) with its two ports
+  for (const v of [1.5, 9.75]) if (x0 + 2.07 > a + .2 && x0 + 2.07 < b - .2) s += fill(pd(on(PZ(zt), ellUV(x0 + 2.07, y0 + v, .16, .16, 6))), METAL.l);
   for (const v of [.3, .6, .9]) if ((r = rect(.9, v, 3.3, v + .1))) s += fill(pd(r), FCM.d);
-  // clusters in the lane (far too small to see in life; drawn as specks)
-  let d = '', dc = ['', '', '', ''];
+  // clusters in the lane (far too small to see in life; drawn as specks). A cluster carries dye only from the
+  // incorporation of this cycle's base until the cleavage: lit in that base's colour then, plain otherwise
+  let d = '', dc = ['', '', '', '']; const lit = st.run === 'run' && !sm.post;
   for (let i = 0; i < 16; i++){ const u = .72 + (i % 8)*.36 + (i*37 % 13)/13*.18, v = 2.5 + (i*53 % 17)/17*6, X = x0 + u, Y = y0 + v;
     if (X < a + .2 || X > b - .2) continue;
     const q = pd([[X-.11, Y-.11, zt+.01], [X+.11, Y-.11, zt+.01], [X+.11, Y+.11, zt+.01], [X-.11, Y+.11, zt+.01]]);
-    if (used && sm.called > 0) dc[baseOf(i, sm.called - 1)] += q; else d += q; }
+    d += q; if (lit) dc[baseOf(i, st.cyc)] += q; }
   if (d && used) s += fill(d, '#ffffff', st.run === 'clu' ? `opacity="${f(st.ph)}"` : '');
-  dc.forEach((q, i) => { if (q) s += fill(q, BCOL[i]); });
+  dc.forEach((q, i) => { if (q) s += fill(q, BCOL[i], sm.flow ? `opacity="${f(clamp01(st.ph/.35))}"` : ''); });
   return s;
 }
 // reagent cartridge: 18 (x) by 16 (y) by 14, foil-sealed wells on top
@@ -164,13 +171,15 @@ function sqScreen(st){
     return s;
   }
   const done = st.run === 'done', clu = st.run === 'clu', turn = st.run === 'turn';
-  s += T(40, 46.2, done ? 'RUN COMPLETE' : clu ? 'CLUSTER GENERATION' : turn ? 'PAIRED-END TURN' : `READ ${st.cyc < 4 ? 1 : 2} CYCLE ${cycNo(st)}/${RLEN} . TOTAL ${cycNo(st) + (st.cyc < 4 || st.run === 'turn' ? 0 : RLEN)}/300`, 1.3);
-  s += T(40, 43.6, done ? '2 X 150 CYCLES, 8 SHOWN' : sm.amp ? 'BRIDGE AMPLIFICATION' : sm.flow ? 'ADD ONE BASE' : sm.img ? 'IMAGE CLUSTERS' : 'CLEAVE + WASH', 1.25, '#5fae82');
-  // the camera's picture of the lane: each cluster lights in the colour of the base it just took up
+  s += T(40, 46.2, done ? 'RUN COMPLETE' : clu ? 'CLUSTER GENERATION' : turn ? 'PAIRED-END TURN' : `R${st.cyc < 4 ? 1 : 2} CYCLE ${cycNo(st)}/${RLEN} . TOTAL ${cycNo(st) + (st.cyc < 4 || st.run === 'turn' ? 0 : RLEN)}/300`, 1.0);   // short enough to stay inside the screen
+  s += T(40, 43.6, done ? '2 X 150 CYCLES, 8 SHOWN' : sm.amp ? 'BRIDGE AMPLIFICATION' : sm.flow ? 'ADD ONE BASE' : sm.img ? 'IMAGE CLUSTERS' : sm.clv ? 'CLEAVE DYE + BLOCK' : 'WASH', 1.25, '#5fae82');
+  // the camera's picture of the lane: each cluster lights in the colour of the base it just took up. The letter is
+  // the same call, so the colour is not the only cue; the four colours are schematic pseudocolours
   for (let i = 0; i < NCL; i++){ const col = i % 7, row = (i / 7) | 0, y = 47.2 - col*2.4, z = 40.6 - row*2.5;
-    const seen = done ? NCYC - 1 : sm.amp ? -1 : sm.img && sm.ci > (col + .5)/7 ? st.cyc : sm.wash ? st.cyc : st.cyc - 1;
+    const seen = done ? NCYC - 1 : sm.amp ? -1 : sm.img && sm.ci > (col + .5)/7 ? st.cyc : sm.post ? st.cyc : st.cyc - 1;
     const c = sm.amp ? '#dfeee6' : seen < 0 ? '#2f4a40' : BCOL[baseOf(i, seen)], rr = clu ? .15 + .63*c01q(st.ph*1.2 - (i % 5)*.04) : .78;   // clusters grow out of single molecules
-    s += fill(pd(on(PX(x), ellUV(y, z, rr, rr, 10))), c, sm.flow && seen >= 0 ? 'opacity=".45"' : ''); }
+    const dim = sm.flow && seen >= 0, dot = fill(pd(on(PX(x), ellUV(y, z, rr, rr, 10))), c) + (!sm.amp && seen >= 0 ? tx(x + .02, y, z - .36, BASES[baseOf(i, seen)], 1.05, '#1d2a26', 800) : '');
+    s += dim ? `<g opacity=".45">${dot}</g>` : dot; }
   s += T(40, 31.3, readOf(sm.called) || '-', 1.8, '#f6f2e6');
   return s;
 }
@@ -188,7 +197,8 @@ function sqBody(st, m, k){
     // screen
     s += act('screen', shape(FP(rrUV(28, 29, 52, 50, 1.5), .22), '#3d3935', 1.1) + fill(pd(FP(rectUV(29.2, 30.1, 50.8, 48.9), .3)), SCREENC) + sqScreen(st));
     s += shape(FP(rrUV(34, 25.3, 46, 26.8, .7), .22), ACTIVE(st) ? '#43c25c' : st.busy ? '#f4c430' : st.run === 'done' ? '#4aa3ff' : '#c9c1b2', .7);
-    s += tx(XF + .3, 40, 20.6, 'SEQ-ONE', 2.6, INK, 800) + tx(XF + .3, 40, 17.6, 'SEQUENCING BY SYNTHESIS', 1.05, '#655e50', 700);
+    s += tx(XF + .3, 40, 20.6, 'SEQ-ONE', 2.6, INK, 800) + tx(XF + .3, 40, 17.6, 'SEQUENCING BY SYNTHESIS', 1.05, '#655e50', 700)
+      + tx(XF + .3, 40, 15.2, 'FOUR-CHANNEL EXAMPLE', .9, '#655e50', 700) + tx(XF + .3, 40, 13.6, 'COLOURS ARE SCHEMATIC', .9, '#655e50', 700);
     // bottle door (fixed) with its pull, and the vent above it
     s += shape(FP(rrUV(13, 7, 29, 33, 1.5), .22), mix(CREAM, '#000000', .05), 1.1) + shape(FP(rrUV(26.2, 16, 27.4, 24, .5), .3), RECESS, .6);
     s += tx(XF + .32, 20, 9.6, 'BUFFER . WASTE', 1.05, '#655e50', 700);
@@ -236,7 +246,7 @@ function sqMech(st, k){
   const rd = (a, b, r, m, w = .5, r1 = r) => { const R = Math.max(r, r1), bb = bbOf([a, b]); put([bb[0].map(v => v - R), bb[1].map(v => v + R)], rod(a, b, r, m, toneI, w, r1)); };
   const tube = (pts, col, w = .5) => { for (let i = 0; i < pts.length - 1; i++){ const d = pd([pts[i], pts[i+1]], false), bb = bbOf([pts[i], pts[i+1]]);
     put([bb[0].map(v => v - .3), bb[1].map(v => v + .3)], `<path d="${d}" fill="none" stroke="${INK}" ${mu(w + .28)} stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col}" ${mu(w)} stroke-linecap="round"/>`); } };
-  const cy = sm.cy, reag = sm.flow ? T_REAG : T_IDLE, thru = sm.flow ? T_REAG : sm.wash ? T_BUF : T_IDLE;
+  const cy = sm.cy, reag = sm.flow || sm.clvIn ? T_REAG : T_IDLE, thru = sm.flow || sm.clvIn ? T_REAG : sm.bufIn ? T_BUF : T_IDLE;
   // ---- structure
   bx(10, 12, 2.5, 62, 76, 3.4, STEEL);
   for (const [x, y] of [[35, 53], [35, 75], [62, 53], [62, 75]]) rd([x, y, 3.4], [x, y, 30], .5, METAL);
@@ -273,10 +283,10 @@ function sqMech(st, k){
   // ---- selector valve on its stand
   bx(35, 62, 3.4, 39, 66, 14, STEEL, .7); bx(34.5, 61.5, 14, 39.5, 66.5, 22, DARK);
   put([[34.4, 61.4, 22], [39.6, 66.6, 26.6]], cyl(37, 64, 22, 26.5, 2.6, METAL, toneI, .9)
-    + `<path d="${pd([[37, 64, 26.55], [37 + 2.1*Math.cos(sm.va), 64 + 2.1*Math.sin(sm.va), 26.55]], false)}" fill="none" stroke="${sm.flow || sm.wash ? '#e2483d' : INK}" ${mu(.5)} stroke-linecap="round"/>`);
+    + `<path d="${pd([[37, 64, 26.55], [37 + 2.1*Math.cos(sm.va), 64 + 2.1*Math.sin(sm.va), 26.55]], false)}" fill="none" stroke="${sm.flow || sm.post ? '#e2483d' : INK}" ${mu(.5)} stroke-linecap="round"/>`);
   // ---- syringe pump on the bulkhead: motor, plunger, glass barrel, head
   bx(33, 39, 5, 38.5, 45, 12, DARK);
-  { const zp = 25 - 10.5*sm.pl, liq = sm.wash ? T_WASTE : T_REAG;
+  { const zp = 25 - 10.5*sm.pl, liq = sm.out ? T_WASTE : sm.bufIn ? T_BUF : T_REAG;
     put([[33.8, 40.1, 12], [37.6, 43.9, 26]], rod([35.7, 42, 12], [35.7, 42, zp - .6], .35, METAL, toneI, .4) + cyl(35.7, 42, zp - .7, zp, 1.5, DARK, toneI, .4, 14)
       + (sm.pl > .03 ? cyl(35.7, 42, zp, 25.6, 1.45, matOf(liq), toneI, .3, 14) : '') + `<g opacity=".5">${cyl(35.7, 42, 13, 26, 1.85, CLEAR, toneI, .8, 16)}</g>`); }
   bx(33.2, 40, 26, 38.2, 44, 28.5, METAL, .7);
@@ -288,10 +298,10 @@ function sqMech(st, k){
   put([[33, 15, 26.5], [55, 27, 27.5]], box(33, 20, 26.5, 55, 22, 27.5, METAL, toneI, .6) + box(53, 15, 26.5, 55, 27, 27.5, METAL, toneI, .6));
   // ---- tubes (each runs on a surface, port to port)
   tube([[46, 64, 27.7], [40.4, 64, 27.7], [39.6, 64, 25]], reag);                                                          // sipper bar -> valve
-  tube([[54, 17, 27.75], [54, 20.6, 27.75], [33.5, 20.6, 27.75], [32.5, 20.6, 30.3], [32.5, 52, 30.3], [33.6, 52.6, 30.3], [33.6, 64, 30.3], [34.4, 64, 24.5]], sm.wash ? T_BUF : T_IDLE);   // buffer -> valve
+  tube([[54, 17, 27.75], [54, 20.6, 27.75], [33.5, 20.6, 27.75], [32.5, 20.6, 30.3], [32.5, 52, 30.3], [33.6, 52.6, 30.3], [33.6, 64, 30.3], [34.4, 64, 24.5]], sm.bufIn ? T_BUF : T_IDLE);   // buffer -> valve
   tube([[37, 64, 26.5], [37, 64, 31.4], [37, 70.3, 31.4], [45.4, 70.3, 31.4], [45.4, 70.3, 37.5], [53.5, 70.3, 37.5]], thru);            // valve -> manifold
   tube([[53.5, 71.5, 37.7], [44.6, 71.5, 37.7], [44.6, 71.5, 31.4], [35, 71.5, 31.4], [35, 53, 31.4], [33.4, 52.4, 29.3], [33.4, 43, 29.3], [35.7, 43, 28.6]], thru);   // manifold -> pump
-  tube([[35.7, 40, 27.2], [33.4, 39, 27.9], [33.4, 21.5, 27.9], [54, 21.5, 27.75], [54, 25, 27.75]], sm.wash ? T_WASTE : T_IDLE);        // pump -> waste
+  tube([[35.7, 40, 27.2], [33.4, 39, 27.9], [33.4, 21.5, 27.9], [54, 21.5, 27.75], [54, 25, 27.75]], sm.out ? T_WASTE : T_IDLE);        // pump -> waste
   // ---- power and control
   bx(12, 14, 3.4, 26, 36, 13, matOf('#b8bfc2'));
   bx(8.8, 18, 5, 10.6, 23, 10, DARK, .6);
@@ -310,17 +320,17 @@ function sqMech(st, k){
     { at: [55.1, cy, 39.6], text: 'OBJECTIVE', on: sm.img },
     { at: [53.5, cy, 51.5], text: 'CAMERA', on: sm.img },
     { at: [53.5, cy + 4, 45], text: 'LEDS', on: sm.img },
-    { at: [48.5, 77, 45], text: 'SCAN MOTOR', on: sm.img || sm.wash },
+    { at: [48.5, 77, 45], text: 'SCAN MOTOR', on: sm.img || sm.post },
     { at: [59, 60, 34.6], text: 'STAGE HEATER', on: sm.run },
-    { at: [56.5, 71, 38.6], text: 'MANIFOLD', on: sm.flow || sm.wash },
-    { at: [55, 64, 25], text: 'SIPPERS', on: sm.flow },
-    ...(inC ? [{ at: [62, 60, 17], text: 'REAGENT CARTRIDGE', on: sm.flow }] : []),
+    { at: [56.5, 71, 38.6], text: 'MANIFOLD', on: sm.flow || sm.post },
+    { at: [55, 64, 25], text: 'SIPPERS', on: sm.flow || sm.clv },
+    ...(inC ? [{ at: [62, 60, 17], text: 'REAGENT CARTRIDGE', on: sm.flow || sm.clv }] : []),
     ...(inC ? REAG.filter(r => r.key === reagKey(sm)).map(r => ({ at: wellAt(44, 56, 9.05, r), text: r.name, on: true })) : []),
     { at: [63, 56, 8.2], text: 'CHILLER', on: inC },
-    { at: [37, 64, 26.5], text: 'SELECTOR VALVE', on: sm.flow || sm.wash },
-    { at: [35.7, 40.2, 19], text: 'SYRINGE PUMP', on: sm.flow || sm.wash },
+    { at: [37, 64, 26.5], text: 'SELECTOR VALVE', on: sm.flow || sm.post },
+    { at: [35.7, 40.2, 19], text: 'SYRINGE PUMP', on: sm.flow || sm.post },
     { at: [54, 13.3, 12], text: 'WASH BUFFER PR2', on: sm.wash },
-    { at: [57.7, 25, 8], text: 'WASTE BOTTLE', on: sm.wash },
+    { at: [57.7, 25, 8], text: 'WASTE BOTTLE', on: sm.out },
     { at: [10, 30, 44], text: 'MAIN BOARD', on: sm.run },
     { at: [19, 14, 10], text: 'POWER SUPPLY', on: false },
     { at: [61, 32, 46], text: 'COMPUTER', on: sm.run } ], [XB, XF + 6, Y0, Y1, ZB, ZT]);
@@ -394,7 +404,7 @@ function startRun(st){ if (blocked(st)) return;
     if (st.run === 'clu'){ st.ph += dt / 3.2; if (st.ph >= 1){ st.run = 'run'; st.ph = 0; } return true; }           // clusters first
     if (st.run === 'turn'){ st.ph += dt / 2.8; if (st.ph >= 1){ st.run = 'run'; st.ph = 0; } return true; }          // second bridge amplification, then read 2
     st.ph += dt / CYC;
-    if (st.ph >= .8){ st.waste = Math.min(.95, st.waste + dt*.09); st.buf = Math.max(.1, st.buf - dt*.05); }
+    { const sm = sim(st); if (sm.out) st.waste = Math.min(.95, st.waste + dt*.14); if (sm.bufIn) st.buf = Math.max(.1, st.buf - dt*.3); }   // levels move only while their tube carries liquid
     if (st.ph >= 1){ st.ph = 0; st.cyc++; if (st.cyc >= NCYC){ st.run = 'done'; ui.flash('Run complete', 2200); return false; }
       if (st.cyc % 4 === 3) ui.flash('Cycles 4 to 149 are not shown', 1500);
       if (st.cyc === 4){ st.run = 'turn'; ui.flash('Read 1 done: strands bridge again to rebuild the reverse strands', 2800); } }

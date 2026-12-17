@@ -18,8 +18,8 @@
      one bead = one nucleotide, 0.34 nm apart along a strand (B-DNA rise); the two strands of a duplex ~2 nm apart
      dNTP ~1 nm long: base + sugar + three phosphates
      DNA polymerase ~6 nm across (a ~70-90 kDa enzyme): it covers ~17 base pairs, far bigger than a dNTP
-     lawn oligos ~5 nm apart. ONLY the strand length is not to scale: 30 nucleotides are drawn (4 adapter + 22 insert
-     + 4 adapter, ~10 nm); real library strands are 300-600 nucleotides.
+     lawn oligos ~5 nm apart. ONLY the strand length is not to scale: 32 nucleotides are drawn (9 adapter + 14 insert
+     + 9 adapter, ~11 nm); real library strands are 300-600 nucleotides. Spacings and lengths are illustrative.
 
    HOW IT REALLY WORKS
    0. The lane floor carries a lawn of two short oligos, P5 and P7, fixed by their 5' ends (3' end up, free).
@@ -27,7 +27,7 @@
    1. DENATURE: the two strands separate. Nothing is discarded: both single strands are flowed over the lane.
    2. HYBRIDIZE: strands diffuse and collide with lawn oligos at random. A 3' end that is not complementary falls off
       again; the top strand's 3' end (P7') stays on a P7 oligo, the bottom strand's 3' end (P5') on a P5 oligo.
-      Each bound strand seeds its own cluster (the bottom strand's is left as a seed here).
+      Each bound strand seeds its own cluster.
    3. EXTEND: polymerase sits on the oligo's 3' end: its fingers close on the dNTP that matches the next template
       base (A-T, C-G), the palm joins it to the 3' end, pyrophosphate (two phosphates) leaves, the enzyme steps on.
       The copy is fixed to the glass (this is the FORWARD strand); the original template is washed away.
@@ -171,8 +171,8 @@ function flowCell(st){
 }
 
 /* ---------- the data: camera image -> base calls -> FASTQ files for this library ---------- */
-const nRead = (st, r) => r === 1 ? (st.read === 2 || st.idx > 0 ? SHOWN : st.seq < 1 ? 0 : st.anim === 'sbs' && st.u < .4 ? st.seq - 1 : st.seq)
-  : (st.read < 2 || st.seq < 1 ? 0 : st.anim === 'sbs' && st.u < .4 ? st.seq - 1 : st.seq);
+const nRead = (st, r) => r === 1 ? (st.read === 2 || st.idx > 0 ? SHOWN : st.seq < 1 ? 0 : st.anim === 'sbs' && st.u < .75 ? st.seq - 1 : st.seq)
+  : (st.read < 2 || st.seq < 1 ? 0 : st.anim === 'sbs' && st.u < .75 ? st.seq - 1 : st.seq);
 const nIdx = st => st.anim === 'idx' ? Math.floor(c01((st.u - .35)/.6)*6 + .001) : st.idx;
 const nIdx2 = st => st.anim === 'idx2' ? (st.u > .5 ? 6 : st.u > .36 ? 3 : 0) : st.idx2;
 function card(y0, title, lines, hot, extra = ''){
@@ -186,7 +186,9 @@ function card(y0, title, lines, hot, extra = ''){
   return s;
 }
 function dataCards(st){
-  const sbs = st.anim === 'sbs', im = sbs && st.u >= .4 && st.u < .75, RD = st.read === 2 ? READ2 : READ, cyc = st.seq;
+  const sbs = st.anim === 'sbs', im = sbs && st.u >= .4 && st.u < .75, RD = st.read === 2 ? READ2 : READ;
+  // a cycle's picture exists once the camera has taken it (u >= .4) and its base call once the image is processed (u >= .75)
+  const cyc = sbs && st.u < .4 ? st.seq - 1 : st.seq, cb = sbs && st.u < .75 ? st.seq - 1 : st.seq;
   const n1 = nRead(st, 1), n2 = nRead(st, 2), ni = nIdx(st), q = n => 'F'.repeat(Math.min(n, SHOWN - 1)) + (n >= SHOWN ? '..F' : '');
   const X = CX + 1.3, bi = cyc > 0 ? RD[posOf(cyc) - 1] : 0;
   let dots = '';
@@ -195,7 +197,7 @@ function dataCards(st){
     dots += fill(pd(on(PX(X), ellUV(y, z, 1.0, 1.0, 10))), col, cyc > 0 && !im ? 'opacity=".5"' : ''); }
   const img = card(CY[0], 'CAMERA IMAGE', [null, null, null, null, [cyc > 0 ? `READ ${st.read} CYCLE ${cycNo(cyc)}` : st.lib >= 3 ? 'CLUSTERS, NOT LIT' : 'NO CLUSTERS YET', '#655e50', 1.3]], im,
     (facing([1,0,0]) ? fill(pd(on(PX(CX + 1.27), rectUV(CY[0] + 1.6, 5.6, CY[0] + 20.4, 20.4))), '#1d2a26') : '') + dots);
-  const calls = []; for (let k = Math.max(1, cyc - 2); k <= cyc; k++) calls.push([`CYCLE ${String(cycNo(k)).padStart(3, ' ')}  ${BASES[RD[posOf(k) - 1]]}  Q${36 + (k*7) % 4}`]);
+  const calls = []; for (let k = Math.max(1, cb - 2); k <= cb; k++) calls.push([`CYCLE ${String(cycNo(k)).padStart(3, ' ')}  ${BASES[RD[posOf(k) - 1]]}  Q37`]);   // Q37 = the F in the FASTQ cards; example value
   while (calls.length < 3) calls.push(null);
   const bcl = card(CY[1], 'BASE CALLS .bcl', [...calls, ['BASE + PHRED QUALITY', '#655e50', 1.25], ['PHASING FIXED, BAD', '#655e50', 1.25], ['CLUSTERS FILTERED OUT', '#655e50', 1.25]], sbs && st.u >= .75);
   const fq = (y0, name, tag, seq, qual, sub, hot) => card(y0, name, [[`@C1 ${tag}:N:0:${IDXS}+${IDX2S}`, '#655e50', 1.15], [seq || '-'], ['+', '#655e50'], [qual || '-', '#655e50'], [sub, FWDC, 1.25]], hot);
@@ -373,7 +375,7 @@ function scene(st, m){
   for (const y of CY) s += castShadow(cs([CX, y, 2], [CX + 1.2, y + 22, 26]), 2, btop);
   s += byDepth([{ box: [[FX, FY, 2], [FX + 25.2, FY + 66, 6]], svg: flowCell(st) }, { box: [[44, 30, 2], [162, 142, 70]], svg: micro(st, m) }, ...dataCards(st)]);
   const g = FG;
-  s += xrCallouts([{ at: [FX + (laneU(0) + LW/2)*g, FY + 8*g, 5.7], text: '8 LANES (HISEQ 2500)', on: !!st.anim }, { at: [FX + (laneU(7) + LW/2)*g, FY + 4.1*g, 5.7], text: 'IMAGING TILE', on: st.anim === 'sbs' },
+  s += xrCallouts([{ at: [FX + (laneU(0) + LW/2)*g, FY + 8*g, 5.7], text: '8 LANES (HISEQ 2500 HIGH OUTPUT)', on: !!st.anim }, { at: [FX + (laneU(7) + LW/2)*g, FY + 4.1*g, 5.7], text: 'IMAGING TILE', on: st.anim === 'sbs' },
     { at: [FX + (laneU(7) + LW/2)*g, FY + 9.65*g, 5.7], text: 'INLET PORTS', on: false }, { at: [FX + (laneU(7) + LW/2)*g, FY + 1.35*g, 5.7], text: 'OUTLET PORTS', on: false },
     
     ...(facing([1,0,0]) ? [{ at: [CX + 1.3, CY[1] - 1.2, 22], text: 'DEMULTIPLEX BY INDEX', on: st.seq >= SHOWN }, { at: [CX + 1.3, CY[3] + 11, 26], text: 'FASTQ FILES PER LIBRARY', on: st.seq >= SHOWN }, { at: [CX + 1.3, CY[5] + 4, 26], text: 'NEXT: QC, TRIM, ALIGN', on: st.read === 2 && st.seq >= SHOWN }] : []),
@@ -402,8 +404,8 @@ function sequence(st, auto){ if (!auto && busy(st)) return; if (st.lib < 3) retu
   if (st.rounds < 3){ st.rounds++; return play(st, 'amp', 5, st.rounds < 3 ? 'First the clusters: bridge amplification (non-patterned), round ' + st.rounds : 'Round 3. Rounds 4 to about 35 are not shown: about 1000 copies per cluster', again); }
   if (st.seq < 0){ st.seq = 0; return play(st, 'lin', 2.6, st.read === 2 ? 'Forward strands are cut off, 3 ends blocked; primer 2 binds the reverse strands' : 'Reverse strands are cut off, free 3 ends are blocked; primer 1 binds', again); }
   if (st.seq >= SHOWN){ if (st.read === 2) return ui.flash('Both reads are complete: FASTQ files for this library');
-    if (!st.idx){ st.idx = 6; return play(st, 'idx', 3.4, 'Index 1 read: read 1 copy is stripped; an index primer reads the i7 barcode', again); }
-    if (!st.idx2){ st.idx2 = 6; return play(st, 'idx2', 4.4, 'Index 2 read: the strand end bends to a P5 oligo, which is extended to read i5'); }
+    if (!st.idx){ st.idx = 6; return play(st, 'idx', 3.4, 'Index 1 read: read 1 copy is stripped; an index primer reads the i7 barcode (6 bases here; 2 are drawn)', again); }
+    if (!st.idx2){ st.idx2 = 6; return play(st, 'idx2', 4.4, 'Index 2 read: the strand end bends to a P5 oligo, which is extended to read i5 (6 bases here; 2 are drawn)'); }
     return ui.flash('Read 1 and both index reads are done: Turn around for read 2'); }
   st.seq++; play(st, 'sbs', 2.1, st.seq === 1 ? 'Polymerase adds ONE dNTP with a dye and a 3 block; four channels read the colour' : st.seq === 2 ? 'Every cycle: add one base, wash, image, cleave dye and block' : st.seq === SHOWN ? 'Cycles 8 to 149 are not shown: a real read is 150 cycles' : '', again); }
 function turnAround(st){ if (busy(st)) return; if (st.read === 2) return ui.flash('Already turned around: Sequence read 2');
@@ -431,7 +433,7 @@ ui = mountFigure({
   ],
   stats: st => [
     { label:`Read ${st.read} cycle`, value: `${st.seq < 1 ? 0 : cycNo(st.seq)}/${RLEN}` },
-    { label:'Copies per cluster', small:true, value: st.lib < 3 ? 0 : st.rounds >= 3 && st.anim !== 'amp' ? '~1000 (8 drawn)' : 1 << st.rounds },
+    { label:'Copies per cluster', small:true, value: st.lib < 3 ? 0 : st.rounds >= 3 && st.anim !== 'amp' ? '~1000 (8 drawn)' : 1 << Math.max(0, st.anim === 'amp' ? st.rounds - 1 : st.rounds) },
     { label:'Clusters here', small:true, value: st.lib < 3 ? 0 : 2 },
     { label:'Read 1', value: rdStr(READ, nRead(st, 1)) || '-', small:true }, { label:'Index 1 + 2', value: (IDXS.slice(0, nIdx(st)) || '-') + ' ' + (IDX2S.slice(0, nIdx2(st)) || '-'), small:true }, { label:'Read 2', value: rdStr(READ2, nRead(st, 2)) || '-', small:true } ],
   params:(st, q) => { for (const key of ['lib', 'rounds', 'seq', 'u', 'read', 'idx', 'idx2']) if (q.has(key)) st[key] = +q.get(key); if (q.has('anim')) st.anim = q.get('anim'); },

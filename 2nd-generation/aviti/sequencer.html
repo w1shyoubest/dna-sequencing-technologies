@@ -433,12 +433,12 @@ function mountFigure(cfg){
   // One frame driver for every running animation: each frame runs all the steps, then draws once (two animations at
   // the same time no longer draw twice). It follows the screen's frames, with a timer fallback for when frames don't
   // come (headless shots, a hidden tab). ui.invalidate() asks for one redraw on the next frame (used while dragging).
-  const steps = new Set(); let driving = false, lastT = 0, fbT = 0;
-  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT);
+  const steps = new Set(); let driving = false, lastT = 0, fbT = 0, rafT = 0;
+  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT); cancelAnimationFrame(rafT);   // whichever of the two came first cancels the other
     const now = performance.now(), dt = Math.max(0, Math.min(.05, (now - lastT) / 1000)); lastT = now;
     for (const s of [...steps]) if (s(dt) === false) steps.delete(s);
     ui.render(); if (steps.size) drive(); };
-  const drive = () => { if (driving) return; driving = true; requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
+  const drive = () => { if (driving) return; driving = true; rafT = requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
   ui.animate = step => { if (!steps.size && !driving) lastT = performance.now(); steps.add(step); drive(); };
   ui.invalidate = () => drive();
 
@@ -687,8 +687,10 @@ function mountKeypad(spec){
    imaging module and two independently controlled sides; whether the optics move or the stages move is not published,
    so the moving carriage is a drawing choice.)
    Verified from Element's specification sheet: dual flow cells, each a two-lane glass substrate in a plastic cartridge;
-   kits 2 x 75, 2 x 150, 2 x 300; >= 1 billion read pairs per flow cell; 2 x 150 high output in 38 h; instrument
-   29.5 x 37.6 x 28.5 in (H x W x D), 155 kg. The box here is drawn smaller than life.
+   kits 2 x 75, 2 x 150, 2 x 300; instrument 29.5 x 37.6 x 28.5 in (H x W x D), 155 kg. The box is drawn smaller than life.
+   Output depends on kit and instrument (rechecked 2026-12-17: Element Cloudbreak page; AVITI24 spec sheet LT-00035 Rev G):
+   Cloudbreak Freestyle 2 x 150 high output 1 billion reads (300 Gb) per flow cell on AVITI, 1.5 billion (450 Gb) on AVITI24;
+   UltraQ 2 x 150 800 million. About 38 h for 2 x 150. The base colours on the screen are schematic pseudocolours.
 
    PARTS  CASE  shell . fascia . touch screen . door A, door B (bottom hinge) . back: grille, plate, inlet, ports
           STRUCTURE  base plate . bulkhead . deck plate on posts
@@ -706,7 +708,7 @@ const DOORM = matOf('#f1ede0'), FCM = matOf('#56626d'), CARTM = matOf('#f3f1ea')
 const RLEN = 300, CYCN = [1, 2, 3, 150, 151, 152, 153, 300], NC = CYCN.length, CYC = 1.6;
 const REAG = [ { i:3, j:0, name:'LIBRARY CIRCLES', col:'#e2a9c4', k:'hyb' }, { i:3, j:1, name:'HYB BUFFER', col:'#c9c1b2', k:'hyb' }, { i:3, j:2, name:'RCA MIX', col:'#ffb37a', k:'rca' },
   { i:2, j:0, name:'SEQ PRIMER', col:'#b7a6ea', k:'' }, { i:2, j:1, name:'AVIDITES A C G T', col:'#f3a6bb', k:'bind' }, { i:2, j:2, name:'POLYMERASE', col:'#8fd9d1', k:'bind' },
-  { i:1, j:0, name:'STEP MIX', col:'#f4d35e', k:'step' }, { i:1, j:1, name:'UNBLOCK MIX', col:'#a8e6a1', k:'step' }, { i:1, j:2, name:'WASH', col:'#dfe5e6', k:'wash' } ];
+  { i:1, j:0, name:'STEP MIX', col:'#f4d35e', k:'step' }, { i:1, j:1, name:'UNBLOCK MIX', col:'#a8e6a1', k:'unblock' }, { i:1, j:2, name:'WASH', col:'#dfe5e6', k:'wash' } ];
 const baseOf = (i, c) => (i*7 + c*3 + (((i + 1)*(c + 2)*5) >> 1) + i*i) % 4;
 const FP = (uv, dx = .3) => on(PX(XF + dx), uv);
 const txB = (x,y,z,str,size,col=INK,weight=700) => `<text transform="${txM(P(x,y,z), Dv(0,1,0), Dv(0,0,-1))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="${weight}" letter-spacing=".04em">${str}</text>`;
@@ -725,12 +727,14 @@ function sqSort(parts){
 }
 
 /* ---------- per-side run state ---------- */
-const phaseOf = S => { if (S.run !== 'run') return S.run; const p = S.ph; return p < .3 ? 'bind' : p < .6 ? 'img' : p < .8 ? 'wash' : 'step'; };
+const phaseOf = S => { if (S.run !== 'run') return S.run; const p = S.ph; return p < .3 ? 'bind' : p < .6 ? 'img' : p < .76 ? 'wash' : p < .88 ? 'step' : 'unblock'; };   // step = join one unlabelled blocked base; unblock = take its 3' block off
 const cycNo = S => S.run === 'done' ? RLEN : S.run === 'turn' ? 150 : S.run === 'run' ? CYCN[S.cyc] : 0;
 const readOf = S => { const n = S.run === 'done' ? NC : S.run === 'run' || S.run === 'turn' ? S.cyc + (S.run === 'run' && S.ph >= .6 ? 1 : 0) : 0;
   const r = Array.from({length:n}, (_, c) => BASES[baseOf(0, c)]); const part = (a, b) => { const q = r.slice(a, b).join(''); return q.length === 4 ? q.slice(0, 3) + '..' + q[3] : q; }; return [part(0, 4), part(4, 8)].filter(Boolean).join(' '); };
 const ACTIVE = S => S.run !== 'idle' && S.run !== 'done';
-const reagKey = S => { const p = phaseOf(S); return p === 'hyb' ? 'hyb' : p === 'rca' ? 'rca' : p === 'bind' ? 'bind' : p === 'wash' ? 'wash' : p === 'step' ? 'step' : ''; };
+const reagKey = S => { const p = phaseOf(S); return ['hyb', 'rca', 'bind', 'step', 'unblock'].includes(p) ? p : ''; };   // the wash comes from the bottle, not from a cartridge well
+// the syringe pushes to waste: all through the wash, and in the second half of step and of unblock
+const outOf = S => { const p = phaseOf(S); return p === 'wash' || (p === 'step' && S.ph > .82) || (p === 'unblock' && S.ph > .94); };
 
 /* ---------- consumables ---------- */
 const FC0 = k => k === 'A' ? [70, 47, 2.05] : [70, 33, 2.05], RC0 = k => k === 'A' ? [80, 58, 2.05] : [80, 14, 2.05];
@@ -745,12 +749,13 @@ function sqFlowCell(S, x0, y0, z, xa, xb){
   const ph = phaseOf(S), wet = ph === 'hyb' || ph === 'rca' || ph === 'bind', used = S.run !== 'idle';
   let s = box(a, y0, z, b, y0 + 11, z + .6, FCM, toneI, .8), r;
   if ((r = rect(.6, 1.2, 3.6, 9.8))) s += shape(r, CLEAR.l, .6);
-  for (let i = 0; i < 2; i++){ const u = .95 + i*1.3; if ((r = rect(u, 1.7, u + 1.0, 9.3))) s += shape(r, wet ? '#ffd3e4' : ph === 'wash' || ph === 'step' ? '#bfdcff' : '#cdeef4', .4);
+  for (let i = 0; i < 2; i++){ const u = .95 + i*1.3; if ((r = rect(u, 1.7, u + 1.0, 9.3))) s += shape(r, wet ? '#ffd3e4' : ph === 'wash' ? '#bfdcff' : ph === 'step' ? '#fbeeb4' : ph === 'unblock' ? '#d6f3d2' : '#cdeef4', .4);
     for (const v of [1.35, 9.65]) if (x0 + u + .5 > a + .2 && x0 + u + .5 < b - .2) s += fill(pd(on(PZ(zt), ellUV(x0 + u + .5, y0 + v, .18, .18, 6))), METAL.l); }
-  let dc = ['', '', '', ''], d = '', called = S.run === 'done' ? NC : S.run === 'run' && S.ph >= .6 ? S.cyc + 1 : S.cyc;
+  // polonies fluoresce only while avidites are bound (bind, image): this cycle's base. After the wash they are dark again
+  let dc = ['', '', '', ''], d = ''; const lit = S.run === 'run' && (ph === 'bind' || ph === 'img');
   for (let i = 0; i < 14; i++){ const u = 1.05 + (i % 2)*1.3 + (i*37 % 13)/13*.8, v = 2.2 + (i*53 % 17)/17*6.6, X = x0 + u, Y = y0 + v; if (X < a + .2 || X > b - .2) continue;
-    const q = pd([[X-.1, Y-.1, zt+.01], [X+.1, Y-.1, zt+.01], [X+.1, Y+.1, zt+.01], [X-.1, Y+.1, zt+.01]]); if (used && called > 0 && S.run !== 'hyb' && S.run !== 'rca') dc[baseOf(i, called - 1)] += q; else if (used && S.run !== 'hyb') d += q; }
-  if (d) s += fill(d, '#ffffff', S.run === 'rca' ? `opacity="${f(S.ph)}"` : ''); dc.forEach((q, i) => { if (q) s += fill(q, BCOL[i]); });
+    const q = pd([[X-.1, Y-.1, zt+.01], [X+.1, Y-.1, zt+.01], [X+.1, Y+.1, zt+.01], [X-.1, Y+.1, zt+.01]]); if (used && S.run !== 'hyb') d += q; if (lit) dc[baseOf(i, S.cyc)] += q; }
+  if (d) s += fill(d, '#ffffff', S.run === 'rca' ? `opacity="${f(S.ph)}"` : ''); dc.forEach((q, i) => { if (q) s += fill(q, BCOL[i], ph === 'bind' ? `opacity="${f(c01(S.ph/.3))}"` : ''); });
   return s;
 }
 function sqCart(x0, y0, z, xa, xb, k){
@@ -770,16 +775,21 @@ const doorProf = a => { const t = a*88*Math.PI/180, c = Math.cos(t), s = Math.si
 
 /* ---------- screen: both sides ---------- */
 function sqScreen(st){
-  const x = XF + .42, T = (y, z, str, size, col = GRN) => tx(x, y, z, str, size, col, 700); let s = T(45, 51.6, 'AVI-TWO . 2 SIDES . KITS 2 X 75 TO 2 X 300 . THIS RUN 2 X 150, ~38 H', 1.1, '#5fae82');
-  KEYS.forEach((k, i) => { const S = st[k], yb = i === 0 ? 55 : 35, ph = phaseOf(S);
+  const x = XF + .42, T = (y, z, str, size, col = GRN) => tx(x, y, z, str, size, col, 700); let s = T(45, 51.7, 'THIS RUN 2 X 150, ~38 H . COLOURS ARE SCHEMATIC', .95, '#5fae82');   // everything on the screen sits above the door tops (z = 35) and inside its width
+  KEYS.forEach((k, i) => { const S = st[k], yb = i === 0 ? 55 : 35, ph = phaseOf(S), moving = ph === 'img' && !S.wait && st.cam === k && Math.abs(st.cy - SIDE[k].yc) >= .1;
     const line1 = S.run === 'idle' ? (!S.fc ? 'LOAD FLOW CELL' : !S.rc ? 'LOAD REAGENTS' : 'READY') : S.run === 'done' ? 'RUN COMPLETE' : S.run === 'hyb' ? 'HYBRIDIZE CIRCLES' : S.run === 'rca' ? 'POLONY GENERATION' : S.run === 'turn' ? 'PAIRED-END TURN' : `CYCLE ${cycNo(S)}/${RLEN} . R${S.cyc < 4 ? 1 : 2} ${cycNo(S) - (S.cyc < 4 ? 0 : 150)}/150`;
-    const line2 = S.run === 'run' ? (S.wait ? 'WAITING FOR CAMERA' : ph === 'bind' ? 'BIND AVIDITES' : ph === 'img' ? 'IMAGE 4 CHANNELS' : ph === 'wash' ? 'WASH AVIDITES OFF' : 'STEP + UNBLOCK') : S.run === 'rca' ? 'ROLLING CIRCLE AMP.' : S.run === 'done' ? '2 X 150, 8 CYCLES SHOWN' : S.run === 'hyb' ? 'CIRCLES ONTO PRIMERS' : S.run === 'turn' ? 'READ 2 NEXT' : S.fc && S.rc ? 'PRESS START' : '';
-    s += T(yb, 48.4, 'SIDE ' + k, 1.3, '#f4c430') + T(yb, 45.6, line1, 1.45) + T(yb, 43.3, line2, 1.1, S.wait ? '#f4c430' : '#5fae82');
-    // the side's lane picture: 8 polony dots, lit in the colour of the base just read
-    const called = S.run === 'done' ? NC : S.run === 'run' && S.ph >= .6 ? S.cyc + 1 : S.run === 'run' ? S.cyc : 0;
-    for (let j = 0; j < 8; j++){ const y = yb + 5.25 - (j % 4)*3.5, z = 40.4 - ((j / 4) | 0)*2.8, seen = called - (ph === 'img' && S.ph < .3 + .3*((j % 4) + .5)/4 ? 1 : 0) - (ph === 'bind' ? 1 : 0);
-      const col = S.run === 'idle' || S.run === 'hyb' ? '#2f4a40' : S.run === 'rca' ? '#dfeee6' : seen <= 0 ? '#2f4a40' : BCOL[baseOf(j, Math.min(NC, seen) - 1)]; s += fill(pd(on(PX(x), ellUV(y, z, .9, .9, 10))), col); }
-    s += T(yb, 34.8, readOf(S) || '-', 1.25, '#f6f2e6'); });
+    const line2 = S.run === 'run' ? (S.wait ? 'WAITING FOR CAMERA' : ph === 'bind' ? 'BIND AVIDITES' : ph === 'img' ? (moving ? 'CAMERA MOVING' : 'IMAGE 4 CHANNELS') : ph === 'wash' ? 'WASH AVIDITES OFF' : ph === 'step' ? 'STEP: 1 BLOCKED BASE' : 'UNBLOCK 3 PRIME END') : S.run === 'rca' ? 'ROLLING CIRCLE AMP.' : S.run === 'done' ? '2 X 150, 8 CYCLES SHOWN' : S.run === 'hyb' ? 'CIRCLES ONTO PRIMERS' : S.run === 'turn' ? 'READ 2 NEXT' : S.fc && S.rc ? 'PRESS START' : '';
+    s += T(yb, 49.2, 'SIDE ' + k, 1.3, '#f4c430') + T(yb, 46.9, line1, 1.3) + T(yb, 44.9, line2, 1.1, S.wait ? '#f4c430' : '#5fae82');
+    { const y0 = i === 0 ? yb + 4 : yb - 9, lamp = ACTIVE(S) ? (S.wait ? '#f4c430' : '#43c25c') : S.busy ? '#f4c430' : S.run === 'done' ? '#4aa3ff' : '#5c6b63';   // side status light, beside the side's name
+      s += fill(pd(on(PX(x), rrUV(y0, 49.3, y0 + 5, 50.2, .4))), lamp); }
+    // the side's lane picture (the stored image, not the flow cell): 8 polony dots. A dot shows the base of cycle `seen`
+    // (0-based): the last finished cycle while avidites bind, this cycle once the scan has passed it. Letter = base, so
+    // the colour is not the only cue; the colours are schematic pseudocolours.
+    for (let j = 0; j < 8; j++){ const y = yb + 5.25 - (j % 4)*3.5, z = 42.1 - ((j / 4) | 0)*2.7;
+      const seen = S.run === 'done' ? NC - 1 : S.run !== 'run' ? -1 : ph === 'bind' ? S.cyc - 1 : ph === 'img' ? (S.ph >= .3 + .3*((j % 4) + .5)/4 ? S.cyc : S.cyc - 1) : S.cyc;
+      const col = S.run === 'idle' || S.run === 'hyb' ? '#2f4a40' : S.run === 'rca' ? '#dfeee6' : seen < 0 ? '#2f4a40' : BCOL[baseOf(j, seen)]; s += fill(pd(on(PX(x), ellUV(y, z, .9, .9, 10))), col);
+      if (seen >= 0) s += tx(x + .02, y, z - .4, BASES[baseOf(j, seen)], 1.15, '#1d2a26', 800); }
+    s += T(yb, 36.2, readOf(S) || '-', 1.25, '#f6f2e6'); });
   return s;
 }
 
@@ -794,8 +804,6 @@ function sqBody(st, m, k){
     s += act('screen', shape(FP(rrUV(24, 32, 66, 54, 1.5), .22), '#3d3935', 1.1) + fill(pd(FP(rectUV(25.2, 33.1, 64.8, 52.9), .3)), SCREENC) + sqScreen(st));
     s += tx(XF + .3, 45, 29.6, 'AVI-TWO', 2.4, INK, 800) + tx(XF + .3, 45, 27.2, 'SEQUENCING BY AVIDITY', 1.0, '#655e50', 700);
     for (const key of KEYS){ const S = st[key], yc = SIDE[key].yc, ph = phaseOf(S);
-      s += shape(FP(rrUV(yc - 4, 38.2, yc + 4, 39.6, .6), .22), ACTIVE(S) ? (S.wait ? '#f4c430' : '#43c25c') : S.busy ? '#f4c430' : S.run === 'done' ? '#4aa3ff' : '#c9c1b2', .6);   // side status light
-      s += tx(XF + .3, yc, 40.9, 'SIDE ' + key, 1.3, '#655e50', 800);
       const ro = 1 - k;
       if (S.door > .01 && ro > .02){ const o = FP(rectUV(yc - 15, 7, yc + 15, 35), .2), p = fcPos(key, S.fcT), q = rcPos(key, S.rcT), cy = st.cy;
         const inner = fill(pd(o), RECESS) + box(40, yc - 9, 27, 62, yc + 9, 29, METAL, toneI, .7) + sqFlowCell(S, p[0], p[1], p[2], XB, XF)
@@ -827,13 +835,14 @@ function sqMech(st, k){
   const rd = (a, b, r, m, w = .5, r1 = r) => { const R = Math.max(r, r1), bb = bbOf([a, b]); put([bb[0].map(v => v - R), bb[1].map(v => v + R)], rod(a, b, r, m, toneI, w, r1)); };
   const tube = (pts, col, w = .5) => { for (let i = 0; i < pts.length - 1; i++){ const d = pd([pts[i], pts[i+1]], false), bb = bbOf([pts[i], pts[i+1]]);
     put([bb[0].map(v => v - .3), bb[1].map(v => v + .3)], `<path d="${d}" fill="none" stroke="${INK}" ${mu(w + .28)} stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col}" ${mu(w)} stroke-linecap="round"/>`); } };
-  const cy = st.cy, imgSide = KEYS.find(key => phaseOf(st[key]) === 'img' && !st[key].wait);
+  const cy = st.cy, imgSide = KEYS.find(key => phaseOf(st[key]) === 'img' && !st[key].wait && Math.abs(cy - SIDE[key].yc) < .1);   // lit only once the camera is over that side
   // ---- structure
   bx(10, 10, 2.5, 64, 80, 3.4, STEEL); bx(32, 10, 3.4, 33, 80, 26, GREY);
   for (const [x, y] of [[36, 14], [36, 76], [62, 14], [62, 76]]) rd([x, y, 3.4], [x, y, 26], .5, METAL);
   bx(34, 12, 26, 64, 78, 27, GREY);
   // ---- per side: stage, chiller, cartridge, sippers, valve, pump, wash bottle, tubes
-  for (const key of KEYS){ const S = st[key], yc = SIDE[key].yc, ph = phaseOf(S), flow = ph === 'hyb' || ph === 'rca' || ph === 'bind', wash = ph === 'wash' || ph === 'step';
+  for (const key of KEYS){ const S = st[key], yc = SIDE[key].yc, ph = phaseOf(S), flow = ph === 'hyb' || ph === 'rca' || ph === 'bind' || ph === 'step' || ph === 'unblock', wash = ph === 'wash';   // step and unblock mixes come from the cartridge, like the avidites; only the wash comes from the bottle
+    const tri = u => 1 - Math.abs(2*c01(u) - 1), out = outOf(S);
     const thru = flow ? T_REAG : wash ? T_BUF : T_IDLE, inC = S.rcT > .99, inF = S.fcT > .99, p = fcPos(key, S.fcT), q = rcPos(key, S.rcT);
     put([[42, yc - 8, 23], [60, yc + 8, 26]], box(42, yc - 8, 23, 60, yc + 8, 26, METAL, toneI, .7) + [1,2,3,4,5].map(i => facing([1,0,0]) ? line([[60.03, yc - 8 + i*2.6, 23.2], [60.03, yc - 8 + i*2.6, 25.8]], .5) : '').join(''));
     bx(43, yc - 7, 26, 59, yc + 7, 27, ACTIVE(S) ? matOf('#ffd9b0') : CERAMIC, .6); bx(40, yc - 9, 27, 62, yc + 9, 29, METAL); bx(47.5, yc + 6.6, 29, 50.7, yc + 9, 30.6, DARK, .6);
@@ -844,9 +853,9 @@ function sqMech(st, k){
     bx(46, yc - 2, 22, 60, yc + 2, 23.2, METAL, .6); for (const xs of [47.5, 51, 54.5, 58]) rd([xs, yc, 22], [xs, yc, 20.5], .25, METAL, .4);
     const yv = key === 'A' ? yc + 13 : yc - 13;
     bx(35, yv - 2, 3.4, 39, yv + 2, 12, STEEL, .7); put([[34.4, yv - 2.6, 12], [39.6, yv + 2.6, 16.6]], cyl(37, yv, 12, 16.5, 2.6, METAL, toneI, .9) + `<path d="${pd([[37, yv, 16.55], [37 + 2.1*Math.cos(wash ? Math.PI : 0), yv + 2.1*Math.sin(wash ? Math.PI : 0), 16.55]], false)}" fill="none" stroke="${flow || wash ? '#e2483d' : INK}" ${mu(.5)} stroke-linecap="round"/>`);
-    const pl = flow ? S.ph/.3 : ph === 'img' ? 1 : wash ? 1 - (S.ph - .6)/.4 : 0, zp = 24 - 10*c01(pl);
+    const pl = ph === 'step' ? tri((S.ph - .76)/.12) : ph === 'unblock' ? tri((S.ph - .88)/.12) : flow ? S.ph/.3 : ph === 'img' ? 1 : wash ? 1 - (S.ph - .6)/.16 : 0, zp = 24 - 10*c01(pl);
     bx(33, yc - 3, 5, 38.5, yc + 3, 11, DARK);
-    put([[33.8, yc - 1.9, 11], [37.6, yc + 1.9, 25]], rod([35.7, yc, 11], [35.7, yc, zp - .6], .35, METAL, toneI, .4) + cyl(35.7, yc, zp - .7, zp, 1.5, DARK, toneI, .4, 14) + (pl > .03 ? cyl(35.7, yc, zp, 24.6, 1.45, matOf(wash ? T_WASTE : T_REAG), toneI, .3, 14) : '') + `<g opacity=".5">${cyl(35.7, yc, 12, 25, 1.85, CLEAR, toneI, .8, 16)}</g>`);
+    put([[33.8, yc - 1.9, 11], [37.6, yc + 1.9, 25]], rod([35.7, yc, 11], [35.7, yc, zp - .6], .35, METAL, toneI, .4) + cyl(35.7, yc, zp - .7, zp, 1.5, DARK, toneI, .4, 14) + (pl > .03 ? cyl(35.7, yc, zp, 24.6, 1.45, matOf(out ? T_WASTE : T_REAG), toneI, .3, 14) : '') + `<g opacity=".5">${cyl(35.7, yc, 12, 25, 1.85, CLEAR, toneI, .8, 16)}</g>`);
     bx(33.2, yc - 2, 25, 38.2, yc + 2, 26, METAL, .7);
     const yb = key === 'A' ? 70 : 20;   // wash buffer bottle behind the bulkhead
     put([[14 - 3.7, yb - 3.7, 3.4], [14 + 3.7, yb + 3.7, 25.5]], cyl(14, yb, 3.7, 3.7 + 16*S.buf, 3.3, matOf('#8cc8ff'), toneI, .4, 20) + rod([14, yb, 26.5], [14, yb, 5], .25, METAL, toneI, .4) + `<g opacity=".5">${cyl(14, yb, 3.4, 22, 3.7, CLEAR, toneI, .9, 20)}${cyl(14, yb, 22, 24.6, 1.6, CLEAR, toneI, .7, 14)}</g>`);
@@ -854,13 +863,13 @@ function sqMech(st, k){
     tube([[14, yb, 26.5], [14, yb, 27.5], [31.5, yb, 27.5], [31.5, yv, 27.5], [34.4, yv, 15]], wash ? T_BUF : T_IDLE);
     tube([[37, yv, 16.5], [37, yv, 29.5], [47.5, yv, 29.5], [47.5, yc + 7.8, 29.5]], thru);
     tube([[50.7, yc + 7.8, 29.8], [44, yc + 7.8, 29.8], [44, yc + 7.8, 27.5], [34, yc + 4, 27.5], [34, yc + 1.2, 26.2]], thru);
-    tube([[35.7, yc - 1.4, 26], [31.5, yc - 2, 26], [31.5, 45, 26], [18, 45, 26], [18, 45, 21]], wash ? T_WASTE : T_IDLE);
+    tube([[35.7, yc - 1.4, 26], [31.5, yc - 2, 26], [31.5, 45, 26], [18, 45, 26], [18, 45, 21]], out ? T_WASTE : T_IDLE);
     L.push({ at: [51, yc - 9, 29.5], text: 'STAGE ' + key, on: ACTIVE(S) }, { at: [36, yc, 18], text: 'SYRINGE PUMP ' + key, on: flow || wash }, { at: [37, yv, 16.5], text: 'VALVE ' + key, on: flow || wash },
       { at: [63, yc - 8, 8.2], text: 'CHILLER ' + key, on: inC }, { at: [14, yb, 24], text: 'WASH BUFFER ' + key, on: wash }, ...(inC ? REAG.filter(r => r.k && r.k === reagKey(S)).slice(0, 1).map(r => ({ at: wellAt(44, yc - 8, 9.05, r), text: r.name, on: true })) : []));
     if (inF) L.push({ at: [48, yc - 5, 29.7], text: 'FLOW CELL ' + key + ': 2 LANES', on: ACTIVE(S) }); }
   // ---- shared waste bottle
   put([[18 - 3.7, 45 - 3.7, 3.4], [18 + 3.7, 45 + 3.7, 25.5]], cyl(18, 45, 3.7, 3.7 + 17*st.waste, 3.3, matOf('#d9b866'), toneI, .4, 20) + rod([18, 45, 26.5], [18, 45, 21], .25, METAL, toneI, .4) + `<g opacity=".5">${cyl(18, 45, 3.4, 22, 3.7, CLEAR, toneI, .9, 20)}${cyl(18, 45, 22, 24.6, 1.6, CLEAR, toneI, .7, 14)}</g>`);
-  L.push({ at: [21.7, 45, 8], text: 'WASTE (SHARED)', on: KEYS.some(key => phaseOf(st[key]) === 'wash') });
+  L.push({ at: [21.7, 45, 8], text: 'WASTE (SHARED)', on: KEYS.some(key => outOf(st[key])) });
   // ---- the shared imaging module: uprights, rail, screw, carriage at cy, optics, camera, LEDs
   bx(44, 13, 27, 46, 14.5, 49, STEEL); bx(44, 75.5, 27, 46, 77, 49, STEEL);
   bx(44, 14.5, 47.5, 46, cy - 3, 49, METAL, .6); bx(44, cy + 3, 47.5, 46, 75.5, 49, METAL, .6);
@@ -945,7 +954,7 @@ function runLoop(){ if (loopOn) return; loopOn = true; const st = ui.st;
       if (S.run === 'turn'){ S.ph += dt/2.4; if (S.ph >= 1){ S.run = 'run'; S.ph = 0; } continue; }
       if (S.ph >= .3 && S.ph < .6 && (S.wait || !camReady)) continue;             // holds for the shared camera
       S.ph += dt/CYC;
-      if (S.ph >= .6){ st.waste = Math.min(.95, st.waste + dt*.05); S.buf = Math.max(.1, S.buf - dt*.04); }
+      if (outOf(S)) st.waste = Math.min(.95, st.waste + dt*.08); if (S.ph >= .6 && S.ph < .76) S.buf = Math.max(.1, S.buf - dt*.1);   // levels move only while their tube carries liquid
       if (S.ph >= 1){ S.ph = 0; S.cyc++;
         if (S.cyc >= NC){ S.run = 'done'; ui.flash('Side ' + k + ': run complete, 300 cycles', 2400); continue; }
         if (S.cyc === 3 || S.cyc === 7) ui.flash('Side ' + k + ': cycles ' + (S.cyc === 3 ? '4 to 149' : '154 to 299') + ' are not shown', 1600);

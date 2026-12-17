@@ -434,12 +434,12 @@ function mountFigure(cfg){
   // One frame driver for every running animation: each frame runs all the steps, then draws once (two animations at
   // the same time no longer draw twice). It follows the screen's frames, with a timer fallback for when frames don't
   // come (headless shots, a hidden tab). ui.invalidate() asks for one redraw on the next frame (used while dragging).
-  const steps = new Set(); let driving = false, lastT = 0, fbT = 0;
-  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT);
+  const steps = new Set(); let driving = false, lastT = 0, fbT = 0, rafT = 0;
+  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT); cancelAnimationFrame(rafT);   // whichever of the two came first cancels the other
     const now = performance.now(), dt = Math.max(0, Math.min(.05, (now - lastT) / 1000)); lastT = now;
     for (const s of [...steps]) if (s(dt) === false) steps.delete(s);
     ui.render(); if (steps.size) drive(); };
-  const drive = () => { if (driving) return; driving = true; requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
+  const drive = () => { if (driving) return; driving = true; rafT = requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
   ui.animate = step => { if (!steps.size && !driving) lastT = performance.now(); steps.add(step); drive(); };
   ui.invalidate = () => drive();
 
@@ -905,7 +905,7 @@ function refCard(){ const y0 = 128.6, y1 = 129.8, x0 = 54, w = 76, z1 = 30; let 
   if (facing([0,1,0])){ const Y = y1 + .06, T = (z, str, size, col = INK) => txY(x0 + w/2, Y, z, str, size, col, 700);
     s += shape(on(PY(Y - .02), rectUV(x0 + .3, z1 - 4.6, x0 + w - .3, z1 - .3)), '#3d3935', .6) + T(z1 - 3.3, 'REFERENCE', 2.1, '#f6f2e6');
     [['Arslan et al., Nat Biotechnol 42, 132 (2024)', INK, 2.1], ['doi 10.1038/s41587-023-01750-7', '#655e50', 1.9], ['CIRCLES LOADED AT 8 pM; RCA ON THE INSTRUMENT', INK, 1.8], ['ABOUT 1 BILLION POLONIES PER FLOW CELL', INK, 1.8],
-     ['AVIDITES WORK AT nM, NOT uM; 4 COLOURS', INK, 1.8], ['96.2% OF BASES ABOVE Q30, 85.4% ABOVE Q40', INK, 1.8], ['READS SHOWN: 2 X 150 AND 1 X 300 CYCLES', INK, 1.8], ['ELEMENT SPEC: 2 LANES; KITS 2 X 75 TO 2 X 300', '#655e50', 1.7]].forEach((l, i) => { s += T(z1 - 8 - 3.25*i, l[0], l[2], l[1]); }); }
+     ['AVIDITES WORK AT nM, NOT uM; 4 COLOURS', INK, 1.8], ['ONE 2 X 150 HUMAN RUN: 96.2% >Q30, 85.4% >Q40', INK, 1.8], ['READS SHOWN: 2 X 150 AND 1 X 300 CYCLES', INK, 1.8], ['ELEMENT SPEC: 2 LANES; KITS 2 X 75 TO 2 X 300', '#655e50', 1.7]].forEach((l, i) => { s += T(z1 - 8 - 3.25*i, l[0], l[2], l[1]); }); }
   return s; }
 
 /* ---------- AVITI against Illumina, in one card ---------- */
@@ -934,14 +934,14 @@ function go(st, n){ if (st.anim) return ui.flash('One moment'); if (st.stage >= 
   st.stage = n;
   if (n === 1) play(st, 'circ', 5, 'Two routes: in a tube before loading (Adept / Elevate kits, as in the paper), or on the flow cell itself (Cloudbreak Freestyle: linear library loaded, circularized in place)');
   if (n === 2) play(st, 'hyb', 4.5, 'Circles are flowed in at 8 pM; each one drifts until it pairs with a surface primer');
-  if (n === 3){ play(st, 'rca', 12, 'ROLLING CIRCLE AMPLIFICATION: a strand-displacing polymerase (phi29 type) runs round the circle, copying it');
+  if (n === 3){ play(st, 'rca', 12, 'ROLLING CIRCLE AMPLIFICATION: a strand-displacing polymerase runs round the circle, copying it (the paper does not name the enzyme)');
     const said = {}; ui.animate(() => { if (st.anim !== 'rca') return false;
-      for (const [t, msg] of [[.3, 'Each lap peels the previous lap off: the copies stay joined in one long strand'], [.55, 'POLONY GENERATION: the strand folds into a ball of identical copies, fixed by its 5 end'], [.75, 'Every copy is read off the original circle, so a copying error is not passed on'], [.9, 'Done: the circle settles inside the polony. It stays as template but is never read']])
+      for (const [t, msg] of [[.3, 'Each lap peels the previous lap off: the copies stay joined in one long strand'], [.55, 'POLONY GENERATION: the strand folds into a ball of identical copies, fixed by its 5 end'], [.75, 'Every copy is read off the original circle, so a copying error is not passed on'], [.9, 'Done: one polony = one long strand of tandem copies. The reads come from the copies']])
         if (st.u >= t && !said[t]){ said[t] = 1; ui.flash(msg, 3600); } return true; }); }
   if (n === 4) play(st, 'prime', 2.5, 'A sequencing primer pairs with the same site in every copy'); }
 function sequence(st){ if (st.anim) return ui.flash('One moment'); if (st.stage < 4) return ui.flash('First: ' + NEXT[st.stage]); if (st.cyc >= NCYC) return ui.flash('Read complete: 300 cycles');
   st.cyc++; play(st, 'seq', 9, st.cyc === NCYC ? 'Cycles 6 to 299 are not shown; the paper shows a 300-cycle read' : 'Bind: an avidite holds many copies at once. Image in 4 channels. Wash. Then add one blocked base and unblock');
-  const said = {}; ui.animate(() => { if (st.anim !== 'seq') return false; for (const [t, msg] of [[.3, 'Image: laser light excites the bound dyes; the camera records each channel'], [.45, 'Call: the brightest channel is the base; Q from winner vs runner-up'], [.6, 'Avidites and polymerases are washed off; nothing was joined'], [.72, 'Step: one unlabelled, blocked nucleotide is joined'], [.9, 'Unblock: ready for the next cycle']])
+  const said = {}; ui.animate(() => { if (st.anim !== 'seq') return false; for (const [t, msg] of [[.3, 'Image: laser light excites the bound dyes; the camera records each channel'], [.45, 'Call (simplified): the brightest channel gives the base; a clear winner gets a high Q'], [.6, 'Avidites and polymerases are washed off; nothing was joined'], [.72, 'Step: one unlabelled, blocked nucleotide is joined'], [.9, 'Unblock: ready for the next cycle']])
       if (st.u >= t && !said[t]){ said[t] = 1; ui.flash(msg, 2600); } return true; }); }
 
 ui = mountFigure({

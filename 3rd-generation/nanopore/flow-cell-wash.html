@@ -436,12 +436,12 @@ function mountFigure(cfg){
   // One frame driver for every running animation: each frame runs all the steps, then draws once (two animations at
   // the same time no longer draw twice). It follows the screen's frames, with a timer fallback for when frames don't
   // come (headless shots, a hidden tab). ui.invalidate() asks for one redraw on the next frame (used while dragging).
-  const steps = new Set(); let driving = false, lastT = 0, fbT = 0;
-  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT);
+  const steps = new Set(); let driving = false, lastT = 0, fbT = 0, rafT = 0;
+  const frame = () => { if (!driving) return; driving = false; clearTimeout(fbT); cancelAnimationFrame(rafT);   // whichever of the two came first cancels the other
     const now = performance.now(), dt = Math.max(0, Math.min(.05, (now - lastT) / 1000)); lastT = now;
     for (const s of [...steps]) if (s(dt) === false) steps.delete(s);
     ui.render(); if (steps.size) drive(); };
-  const drive = () => { if (driving) return; driving = true; requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
+  const drive = () => { if (driving) return; driving = true; rafT = requestAnimationFrame(frame); fbT = setTimeout(frame, 60); };
   ui.animate = step => { if (!steps.size && !driving) lastT = performance.now(); steps.add(step); drive(); };
   ui.invalidate = () => drive();
 
@@ -960,15 +960,17 @@ function scene(st, m){
   return s + corners([], FCL);
 }
 /* beside the figure: what MinKNOW says, the bench steps, the recipe */
-function panelHTML(st){ const i = st.i, has = st.ins >= 1, state = !has ? 'No flow cell' : st.running ? 'Sequencing' : st.i >= 7 && !st.busy ? 'Idle: washed' : 'Paused', lib = Math.round(st.libOn*100), waste = Math.round(c01((st.serp - .03)/.72)*100);
+// the falling figure is a picture of the DNase at work, not a measurement: it never claims the array is clean
+const libTxt = (v, short) => v <= .005 ? (short ? 'traces' : 'traces may remain') : Math.round(v*100) + (short ? '%' : ' %');
+function panelHTML(st){ const i = st.i, has = st.ins >= 1, state = !has ? 'No flow cell' : st.running ? 'Sequencing' : st.i >= 7 && !st.busy ? 'Idle: washed' : 'Paused', waste = Math.round(c01((st.serp - .03)/.72)*100);
   const tb = rows => `<table class="mktab">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
   const cur = st.busy ? Math.max(0, i - 1) : Math.min(i, STEPS.length - 1), endd = i >= STEPS.length && !st.busy;
   const steps = STEPS.map((k, n) => `<li class="${n < i && !(st.busy && n === i - 1) ? 'done' : ''}${n === cur ? ' cur' : ''}"><b>${NAMES[k]}</b>${n === cur ? `<p>${NOTES[k]}</p>` : ''}</li>`).join('');
   const rec = cur === 1 || cur === 4 || cur === 5 ? `<table class="mktab rec"><caption>Flow cell wash mix (per flow cell)</caption><tr><th>Wash Diluent (DIL)</th><td>398 uL</td></tr><tr><th>Wash Mix (WMX)</th><td>2 uL</td></tr><tr><th>Total</th><td>400 uL (200 + 200 used)</td></tr></table>`
     : cur === 7 ? `<table class="mktab rec"><caption>To store</caption><tr><th>Storage Buffer (S)</th><td>500 uL, through the priming port</td></tr><tr><th>Then</th><td>close the port, empty the waste, 2-8 &deg;C</td></tr><tr><th>Before the next run</th><td>about 5 minutes at room temperature, then a flow cell check</td></tr></table>` : '';
   return `<div class="mkwin"><div class="mkbarT"><i></i><i></i><i></i><span>MinKNOW</span><em>schematic</em></div><div class="mkbody"><nav><span class="on">Sequencing overview</span><div class="mkpos"><b>MinION Mk1D</b><span>${has ? 'FLO-MIN114<br>FBH12345' : 'No flow cell'}</span><span class="st ${st.running ? 'run' : ''}">${state}</span></div></nav>`
-    + `<section><h3>${st.running ? 'Sequencing <span class="ok">&#9679; running</span>' : has ? 'Run paused' : 'Position empty'}</h3>${tb([['Run', st.running ? 'my_experiment: pause or stop it before the wash' : has ? 'paused: nothing is being read' : 'flow cell taken out'], ['Library left on the array', lib + ' %'], ['Waste channel', waste + ' % full'], ['Next', endd ? 'a flow cell check when it is used again' : NAMES[STEPS[Math.min(i, STEPS.length - 1)]]]])}`
-    + `<p class="mknote">${st.running ? 'Wash when the output has dropped because pores are blocked, to put a different library on the same flow cell, or before storing a part-used flow cell.' : endd ? 'After a wash or storage, run a <b>Flow cell check</b> to count the pores that are left before loading the next library.' : 'The run can be resumed, or a new one started, once the flow cell has been primed and loaded again.'}</p></section></div></div>`
+    + `<section><h3>${st.running ? 'Sequencing <span class="ok">&#9679; running</span>' : has ? 'Run paused' : 'Position empty'}</h3>${tb([['Run', st.running ? 'my_experiment: pause or stop it before the wash' : has ? 'paused: nothing is being read' : 'flow cell taken out'], ['Library left on the array (schematic)', libTxt(st.libOn)], ['Waste channel', waste + ' % full'], ['Next', endd ? 'a flow cell check when it is used again' : NAMES[STEPS[Math.min(i, STEPS.length - 1)]]]])}`
+    + `<p class="mknote">${st.running ? 'Wash when the output has dropped because pores are blocked, to put a different library on the same flow cell, or before storing a part-used flow cell.' : endd ? 'After a wash or storage, run a <b>Flow cell check</b> to count the pores that are left before loading the next library. A wash clears library; it does not repair damaged pores, and a check after a wash is not a warranty check.' : 'The run can be resumed, or a new one started, once the flow cell has been primed and loaded again.'}</p></section></div></div>`
     + `<div class="mkproto"><h3>At the bench <small>Flow Cell Wash Kit (EXP-WSH004); the flow cell stays in the MinION</small></h3><ol>${steps}</ol>${rec}</div>`
     + `<div class="mkproto mkpore"><h3>What is in the kit</h3>${tb([['Wash Mix (WMX)', 'contains DNase I: it digests the library left on the array'], ['Wash Diluent (DIL)', 'the buffer the DNase I works in'], ['Storage Buffer (S)', 'what a flow cell is kept in until its next use']])}<ul><li>Keep both port covers closed while the waste comes out.</li><li>Never leave wash mix on the array for storage.</li><li>Instead of storing: prime again (800 uL, wait 5 minutes, 200 uL) and load the next library, as on the flow cell page.</li></ul></div>`;
 }
@@ -1022,10 +1024,10 @@ ui = mountFigure({
   state:{ busy:false, ...START() },
   scene,
   buttons:[ ...STEPS.map(k => ({ label: NAMES[k], onClick: st => doStep(st, k) })),
-    { label:'Or: load a new library', onClick: st => { if (st.i < 7) return ui.flash('Wash first: the nuclease has to clear the old library'); ui.flash('Instead of storing: prime again (800 uL, wait 5 minutes so the nuclease is flushed out, then 200 uL) and load the next library. A flow cell check first tells you how many pores are left', 9000); } },
+    { label:'Or: load a new library', onClick: st => { if (st.busy) return ui.flash('One moment'); if (st.i < 7) return ui.flash('Wash first: the nuclease has to clear the old library'); if (st.i > 7) return ui.flash('This flow cell is stored in Storage Buffer. To use it again: about 5 minutes at room temperature, a flow cell check, then prime and load as on the flow cell page', 9000); ui.flash('Instead of storing: prime again (800 uL, wait 5 minutes so the nuclease is flushed out, then 200 uL) and load the next library. A flow cell check first tells you how many pores are left', 9000); } },
     { label:'Reset', onClick: st => { if (st.busy) return ui.flash('One moment'); Object.assign(st, START()); } },
     { label:'Back: flow cell', onClick: () => { location.href = 'flow-cell.html'; } }, { label:'Nanopore prep', onClick: () => { location.href = 'library-prep.html'; } }, { label:'Cover', onClick: () => { location.href = '../../index.html'; } } ],
-  stats: st => [ { label:'Step', value: `${st.i}/${STEPS.length}` }, { label:'Library left', small:true, value: Math.round(st.libOn*100) + '%' }, { label:'Waste', small:true, value: Math.round(c01((st.serp - .03)/.72)*100) + '%' } ],
+  stats: st => [ { label:'Step', value: `${st.i}/${STEPS.length}` }, { label:'Library left (schematic)', small:true, value: libTxt(st.libOn, true) }, { label:'Waste', small:true, value: Math.round(c01((st.serp - .03)/.72)*100) + '%' } ],
   params:(st, q) => { if (q.has('i')){ const i = st.i = +q.get('i'), m = st.tb; if (i > 0){ st.running = false; st.lid = 1; } if (i > 1){ m.wash = 1; m.dil = .5; m.mixed = 1; m.wmx = .65; } if (i > 2) st.serp = .03; if (i > 3){ st.ppCover = 1; st.bubble = 0; }
       if (i > 4){ st.baseCol = PMIX0; st.frontCol = WASHC; st.serpCol = mix(USED, WASHC, .3); st.serp = .23; st.libOn = .3; m.wash = .5; } if (i > 5){ st.serp = .43; st.libOn = 0; st.ppCover = 0; m.wash = 0; } if (i > 6) st.serp = .03;
       if (i > 7){ st.baseCol = WASHC; st.frontCol = STORE0; st.ins = 0; m.stor = .5; } if (q.has('u') && i === 7) st.ins = +q.get('u'); } },
