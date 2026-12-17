@@ -698,7 +698,7 @@ function mountKeypad(spec){
       The copy is fixed to the glass (this is the FORWARD strand); the original template is washed away.
    4. BRIDGE AMPLIFICATION: the strand's free 3' end bends to a neighbouring oligo, polymerase copies the bridge,
       denaturing leaves a forward strand (on P7) and a REVERSE strand (on P5), complementary to each other.
-      1 -> 2 -> 4 -> 8 are played; about 35 rounds really run, giving roughly 1000 copies = a cluster. BOTH library
+      1 -> 2 -> 4 -> 8 are played; a historical HiSeq example uses 35 rounds, giving roughly 1000 copies = a cluster. BOTH library
       strands seed a cluster this way (cluster A from the top strand, cluster B from the bottom strand). A cluster must be full before sequencing: one molecule is too dim to see.
    5. LINEARIZE: reverse strands are cut off; a primer binds the free end of the forward strands.
    6. READ 1, sequencing by synthesis: per cycle polymerase adds ONE dNTP carrying a dye and a 3' block; the camera
@@ -1062,11 +1062,11 @@ function extend(st){ if (busy(st)) return; if (st.lib < 2) return ui.flash('Hybr
   let told = false; ui.animate(() => { if (st.anim !== 'ext') return false; if (st.u > .72 && !told){ told = true; ui.flash('The original library strands are washed away; only the fixed copies stay', 3200); } return true; }); }
 function amplify(st){ if (busy(st)) return; if (st.lib < 3) return ui.flash('Make the first copy first: Extend');
   if (st.seq >= 0) return ui.flash('The strands are linearized already'); if (st.rounds >= 3) return ui.flash('The cluster is full: sequence it');
-  st.rounds++; play(st, 'amp', 6, st.rounds < 3 ? 'Non-patterned lawn: each strand bridges to a free oligo; polymerase copies it, forward makes reverse and back' : 'Round 3. Rounds 4 to about 35 are not shown: each cluster ends with about 1000 copies'); }
+  st.rounds++; play(st, 'amp', 6, st.rounds < 3 ? 'Non-patterned lawn: each strand bridges to a free oligo; polymerase copies it, forward makes reverse and back' : 'Round 3. HiSeq example shows 3 of 35 rounds. A typical cluster has about 1000 copies'); }
 // Sequence runs a whole read; if the cluster is not full yet it finishes the bridge amplification first
 function sequence(st, auto){ if (!auto && busy(st)) return; if (st.lib < 3) return ui.flash('Make the first copy first: Extend');
   const again = () => sequence(st, true);
-  if (st.rounds < 3){ st.rounds++; return play(st, 'amp', 5, st.rounds < 3 ? 'First the clusters: bridge amplification (non-patterned), round ' + st.rounds : 'Round 3. Rounds 4 to about 35 are not shown: about 1000 copies per cluster', again); }
+  if (st.rounds < 3){ st.rounds++; return play(st, 'amp', 5, st.rounds < 3 ? 'First the clusters: bridge amplification (non-patterned), round ' + st.rounds : 'Round 3. HiSeq example shows 3 of 35 rounds. About 1000 copies per cluster', again); }
   if (st.seq < 0){ st.seq = 0; return play(st, 'lin', 2.6, st.read === 2 ? 'Forward strands are cut off, 3 ends blocked; primer 2 binds the reverse strands' : 'Reverse strands are cut off, free 3 ends are blocked; primer 1 binds', again); }
   if (st.seq >= SHOWN){ if (st.read === 2) return ui.flash('Both reads are complete: FASTQ files for this library');
     if (!st.idx){ st.idx = 6; return play(st, 'idx', 3.4, 'Index 1 read: read 1 copy is stripped; an index primer reads the i7 barcode (6 bases here; 2 are drawn)', again); }

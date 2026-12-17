@@ -9,7 +9,7 @@
    loading (in a tube), denatured, diluted to 8 pM and hybridized to the flow cell (5 min, 50 C); RCA runs on the
    instrument and gives ~1 billion polonies per flow cell (the RCA enzyme is not named); avidite = dye-labelled
    streptavidin core with biotin-linked arms (about three nucleotide arms per core, cores linked by 4-arm PEG);
-   binding uses an engineered archaeal polymerase, stepping a second polymerase evolved for unlabelled 3'-blocked
+   the binding assay used an engineered archaeal polymerase, stepping a second polymerase evolved for unlabelled 3'-blocked
    nucleotides; four colours; reads shown 2 x 150 and 1 x 300.
    Element AVITI, the big picture: a patch of flow cell surface at molecular scale (schematic: a library circle of a
    few hundred nucleotides is drawn as 24 beads, a polony of many tandem copies as 6).
@@ -240,7 +240,7 @@ function refCard(){ const y0 = 128.6, y1 = 129.8, x0 = 54, w = 76, z1 = 30; let 
   if (facing([0,1,0])){ const Y = y1 + .06, T = (z, str, size, col = INK) => txY(x0 + w/2, Y, z, str, size, col, 700);
     s += shape(on(PY(Y - .02), rectUV(x0 + .3, z1 - 4.6, x0 + w - .3, z1 - .3)), '#3d3935', .6) + T(z1 - 3.3, 'REFERENCE', 2.1, '#f6f2e6');
     [['Arslan et al., Nat Biotechnol 42, 132 (2024)', INK, 2.1], ['doi 10.1038/s41587-023-01750-7', '#655e50', 1.9], ['CIRCLES LOADED AT 8 pM; RCA ON THE INSTRUMENT', INK, 1.8], ['ABOUT 1 BILLION POLONIES PER FLOW CELL', INK, 1.8],
-     ['AVIDITES WORK AT nM, NOT uM; 4 COLOURS', INK, 1.8], ['ONE 2 X 150 HUMAN RUN: 96.2% >Q30, 85.4% >Q40', INK, 1.8], ['READS SHOWN: 2 X 150 AND 1 X 300 CYCLES', INK, 1.8], ['ELEMENT SPEC: 2 LANES; KITS 2 X 75 TO 2 X 300', '#655e50', 1.7]].forEach((l, i) => { s += T(z1 - 8 - 3.25*i, l[0], l[2], l[1]); }); }
+     ['AVIDITES WORK AT nM, NOT uM; 4 COLOURS', INK, 1.8], ['ONE 2 X 150 HUMAN RUN: 96.2% >Q30, 85.4% >Q40', INK, 1.8], ['PAPER: 2 X 150 AND 1 X 300 CYCLES', INK, 1.8], ['ELEMENT SPEC: 2 LANES; KITS 2 X 75 TO 2 X 300', '#655e50', 1.7]].forEach((l, i) => { s += T(z1 - 8 - 3.25*i, l[0], l[2], l[1]); }); }
   return s; }
 
 /* ---------- AVITI against Illumina, in one card ---------- */
